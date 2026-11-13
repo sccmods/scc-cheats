@@ -1,10 +1,17 @@
 // ConvictionCheats - Ultimate ASI Loader plugin for Splinter Cell: Conviction (PC, Conviction_game.exe 1.04).
 //
-//   God key        god mode on / off: you can't die (the game's own godmode flag), health refilled
-//   Invisible key  invisible on / off: enemies can't perceive you (the game's own invisible flag)
+//   God key            god mode on / off: you can't die (the game's own godmode flag), health refilled
+//   Invisible key      invisible on / off: enemies can't perceive you (the game's own invisible flag)
+//   UnlimitedAmmo      carried guns never use reserve ammo (weapon flag m_bUnlimitedAmmo)
+//   NoReload           carried guns never empty their magazine (weapon flag the fire path checks)
+//   ExecuteReady       Mark & Execute without execution tokens (mark manager flag)
+//   UnlimitedGadgets   gadgets refill to full after one is used (the weapon stash refill)
+//   Undetectable       guards' vision is off, first detection skipped (two code patches)
+//   FreeUpgrades       buying upgrades costs no P.E.C. points (one code patch)
+//   PortableEMP key    fires the carried portable EMP
+//   AddPoints key      adds P.E.C. points to the profile
 //
-// Both flags are the ones the level scripts use (SEQ jobs SetGodmode / SetInvisible), so the game
-// handles them everywhere it already checks them:
+// God / Invisible use the level scripts' flags (SEQ jobs SetGodmode / SetInvisible):
 //   * godmode   EPawn +0x698 bit 0x1. Job SetGodmode execute 0x4D60AF writes it; IsGodMode 0x4AA5F6
 //               (also +0x680 bit 0x4000000) is read by the health code: a hit that would kill the player
 //               pawn sets health to 1 instead (0x4CFF1B), and regen uses RegenDelayGodMode. Health is the
@@ -12,9 +19,10 @@
 //   * invisible Actor +0x3D4 bit 0x40000. Job SetInvisible execute 0x4D61C9 writes it; IsInvisible
 //               (AEPawn vtable +0x618, 0x4AA63F; also +0x680 bit 0x2000000) and the AI perception code
 //               (0x53ACF1, 0x64CAB8, 0x64DE29, 0x65AF33) skip a pawn that has it.
-// The plugin sets them on the local player's pawn (controller +0x388) from the engine tick (UGameEngine
-// vtable 0x10B7FEC +0x5C, chained if another plugin wrapped it first), so the game thread does every
-// write. A flag the plugin did not set (a level script set it) is never cleared by the plugin.
+// Everything runs from the engine tick (UGameEngine vtable 0x10B7FEC +0x5C, chained if another plugin
+// wrapped it first), so the game thread does every write. A flag the plugin did not set (a level script
+// or the weapon's tuning set it) is never cleared by the plugin. Code patches are restored when off.
+// Addresses and offsets: notes\cheats.md.
 //
 // Pose diagnostics ([Diagnostics] Pose=1, off by default: it probes ~2,200 fields per tick): while invisible, the log records every change of the player's
 // state objects (class names from RTTI), the weapon / stance bit fields (pawn +0xA3C / +0xA40 / +0xA44,
@@ -23,11 +31,12 @@
 // logic that was checked (UMovementState +0x1E8 0x6FAE4D, gun-up override +0xC22: 1 = forced down,
 // 2 = forced up) only reacts to aiming / firing, not to enemies.
 //
-// Co-op / online: the game runs a lockstep simulation, so a flag set on one machine only desyncs the
-// session. In a networked session the cheats are never applied (flags the plugin set are cleared) and
-// the keys are ignored; they come back when the session ends.
+// Co-op / online: the game runs a lockstep simulation, so a cheat on one machine only desyncs the
+// session. In a networked session the cheats are never applied (flags the plugin set are cleared, code
+// patches restored) and the keys are ignored; they come back when the session ends.
 //
-// Every address is checked against its expected bytes first; on any mismatch nothing is patched.
+// Every address is checked against its expected bytes first. A mismatch in the core signatures patches
+// nothing; a mismatch in a feature's signatures only disables that feature.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -49,6 +58,7 @@ using scc::ParseKey;
 using scc::GameIsForeground;
 using scc::CheckBytes;
 using scc::PatchSlot;
+using scc::WriteCodeAtomic;
 
 namespace {
 
@@ -64,14 +74,39 @@ constexpr DWORD G_NetSession = 0x0142DFC4;       // != 0: networked lockstep ses
 
 constexpr DWORD PC_Pawn = 0x388;                 // controller -> pawn
 constexpr DWORD PC_Fire = 0x60C;                 // controller byte: fire input (UMovementState / 0x6EB8BA)
+constexpr DWORD PC_MarkManager = 0x11F0;         // UEPLMarkManager
 constexpr DWORD ACTOR_Flags64 = 0x64;            // bit 0x100000: player pawn
+constexpr DWORD ACTOR_Level = 0x130;             // ALevelInfo
+constexpr DWORD LEVEL_Time = 0x688;              // float TimeSeconds
 constexpr DWORD ACTOR_Bools3D4 = 0x3D4;          // bit 0x40000: invisible
 constexpr DWORD BIT_Invisible = 0x40000;
 constexpr DWORD PAWN_Bools698 = 0x698;           // bit 0x1: godmode
 constexpr DWORD BIT_God = 0x1;
 constexpr DWORD PAWN_Health = 0x668;             // health component; float health at +0x50
 constexpr DWORD HEALTH_Value = 0x50;
+constexpr DWORD PAWN_Weapon = 0x664;             // weapon in hand
+constexpr DWORD PAWN_Inventory = 0x11F4;
 constexpr DWORD PAWN_A3C = 0xA3C, PAWN_A40 = 0xA40, PAWN_A44 = 0xA44, PAWN_GunOverride = 0xC22;
+
+// Inventory: +0x2C pawn, +0x34 / +0x38 gadget stacks (data / count), +0x48 / +0x4C the two guns.
+constexpr DWORD INV_Pawn = 0x2C, INV_Stacks = 0x34, INV_NumStacks = 0x38, INV_Gun1 = 0x48, INV_Gun2 = 0x4C;
+// Gadget stack: +0x28 byte type, +0x2C / +0x30 item actors (data / count).
+constexpr DWORD STACK_Type = 0x28, STACK_Items = 0x2C, STACK_Count = 0x30;
+constexpr BYTE GADGET_PortableEMP = 0xD;
+
+constexpr DWORD WPN_Owner = 0x7C;
+constexpr DWORD WPN_Flags854 = 0x854, BIT_Unlimited = 0x40;  // m_bUnlimitedAmmo (0x53CEBF)
+constexpr DWORD WPN_Flags85C = 0x85C, BIT_NoMagUse = 0x200;  // fire path skips the magazine dec (0x53F944)
+
+constexpr DWORD VT_MarkManager = 0x010A9A9C;
+constexpr DWORD MM_Flags = 0xC0, BIT_ExecNoTokens = 0x20;    // CanExecute 0x77422A
+
+// AGI_PortableEMP: +0x7EC bit 1 malfunction (story), bit 2 on; +0x800 charges; +0x82C / +0x830 energy / max.
+constexpr DWORD EMP_State = 0x7EC, EMP_Charges = 0x800, EMP_Energy = 0x82C, EMP_EnergyMax = 0x830;
+constexpr DWORD FN_EmpSetActive = 0x00544EDC;    // void __thiscall(item, bool on), ret 4
+constexpr DWORD FN_RefillGadgets = 0x005A949F;   // void __thiscall(inventory): the weapon stash refill
+constexpr DWORD FN_GetProfile = 0x0051895F;      // profile* __thiscall(controller)
+constexpr DWORD PROF_Points = 0x5C, PROF_Earned = 0x60;
 
 struct Sig {
     DWORD va;
@@ -93,15 +128,93 @@ const Sig kSigs[] = {
     {0x004CFF62, "57 8B 7E 5C 8B CF E8 89 A6 FD FF 85 C0 74 0E F7 47 64 00 00 10 00", "health: godmode test"},
 };
 
+// Optional features: each needs all of its signatures.
+enum Feat { F_Ammo, F_Execute, F_Gadgets, F_Emp, F_Points, F_FreeUpgrades, F_Undetectable, F_Count };
+struct FeatSig {
+    Feat f;
+    Sig s;
+};
+const FeatSig kFeatSigs[] = {
+    {F_Ammo, {0x0053F944, "66 F7 83 5C 08 00 00 00 02 75 06 FF 8B 2C 08 00 00", "fire: +0x85C & 0x200 skips magazine dec"}},
+    {F_Ammo, {0x0053CEBF, "F6 81 54 08 00 00 40 75 19 8B 81 30 01 00 00", "IsUnlimited: +0x854 & 0x40"}},
+    {F_Execute, {0x0077422A, "F6 81 C0 00 00 00 20 75 07 33 C0 39 41 5C 7E 03 33 C0 40 C3", "CanExecute: +0xC0 & 0x20 || tokens"}},
+    {F_Execute, {0x00774587, "8B 41 5C 48 85 C0 7F 02 33 C0 89 41 5C C3", "token -1 clamped at 0"}},
+    {F_Gadgets, {FN_RefillGadgets, "55 8B EC 83 EC 24 53 56 57 33 DB 53 53 53 8B F1 53 6A 2E 89 75 F4", "Inventory RefillGadgets"}},
+    {F_Gadgets, {0x005A926D, "8B 51 38 56 33 F6 85 D2 57 7E 1E 8B 49 34 8B C1", "Inventory FindStack: +0x34 / +0x38"}},
+    {F_Emp, {FN_EmpSetActive, "55 8B EC 83 EC 0C 80 7D 08 00 53 56 57 8B D9 74 19 F3 0F 10 83 2C 08 00 00 0F 2E 83", "PortableEMP SetActive"}},
+    {F_Emp, {0x00761055, "56 8B F1 8B 8E 20 01 00 00 8B 81 EC 07 00 00 A8 01 74 0D A8 02 75 09", "UsePortableEMP begin: +0x7EC bits"}},
+    {F_Emp, {0x005A926D, "8B 51 38 56 33 F6 85 D2 57 7E 1E 8B 49 34 8B C1", "Inventory FindStack: +0x34 / +0x38"}},
+    {F_Points, {FN_GetProfile, "53 56 57 8B D9 E8 FA A2 27 00 8B F8 8B CF", "GetProfile(controller)"}},
+    {F_Points, {0x004ED331, "8B 45 F0 01 43 60 01 43 5C", "challenge reward: +0x60 / +0x5C"}},
+    {F_FreeUpgrades, {0x0077B954, "F6 86 88 00 00 00 01 5F 5B 75 06 8B 46 74 29 45 5C", "upgrade buy: points -= price"}},
+    {F_Undetectable, {0x00697424, "8B 87 EC 00 00 00 83 65 60 00 85 C0 89 45 50 0F 8E C6 08 00 00", "vision: target loop"}},
+    {F_Undetectable, {0x006BA9E5, "8D BB 98 0A 00 00 F6 07 06 75 65 8B 46 74", "perception: first detection"}},
+};
+bool g_feat[F_Count];
+
+// ---------------------------------------------------------------------------------------------
+// Code patches (Undetectable / FreeUpgrades): written with WriteCodeAtomic, restored when off
+// ---------------------------------------------------------------------------------------------
+struct CodePatch {
+    DWORD va;
+    BYTE n;
+    BYTE orig[6];
+    BYTE repl[6];
+    const char* what;
+    bool on;
+    bool bad;  // bytes were neither ours nor vanilla: left alone
+};
+CodePatch g_patchVision = {0x00697433, 6, {0x0F, 0x8E, 0xC6, 0x08, 0x00, 0x00}, {0xE9, 0xC7, 0x08, 0x00, 0x00, 0x90},
+                           "vision loop (jng -> jmp 0x697CFF)", false, false};
+CodePatch g_patchDetect = {0x006BA9EE, 2, {0x75, 0x65}, {0xEB, 0x65}, "first detection (jne -> jmp)", false, false};
+CodePatch g_patchPrice = {0x0077B95D, 2, {0x75, 0x06}, {0xEB, 0x06}, "upgrade price (jne -> jmp)", false, false};
+
+bool Same(DWORD va, const BYTE* b, size_t n) {
+    __try {
+        return memcmp(reinterpret_cast<const void*>(va), b, n) == 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+void SetPatch(CodePatch& p, bool want) {
+    if (p.on == want || p.bad) return;
+    const BYTE* from = want ? p.orig : p.repl;
+    const BYTE* to = want ? p.repl : p.orig;
+    if (!Same(p.va, from, p.n)) {
+        p.bad = true;
+        Log("Patch %08lX (%s): unexpected bytes, left alone", p.va, p.what);
+        return;
+    }
+    if (!WriteCodeAtomic(p.va, to, p.n)) {
+        p.bad = true;
+        Log("Patch %08lX (%s): write failed", p.va, p.what);
+        return;
+    }
+    p.on = want;
+    Log("Patch %08lX %s: %s", p.va, want ? "on" : "off", p.what);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Config / log
 // ---------------------------------------------------------------------------------------------
+// Toggles (key + state). God / Invisible: [Cheats] only sets the state at start. The others: [Cheats]
+// is the live state (a changed value applies on ConvictionReload).
+enum Tog { T_God, T_Invisible, T_Ammo, T_NoReload, T_Execute, T_Gadgets, T_Undetectable, T_FreeUpgrades, T_Count };
+const char* const kTogKey[T_Count] = {"God", "Invisible", "UnlimitedAmmo", "NoReload",
+                                      "ExecuteReady", "UnlimitedGadgets", "Undetectable", "FreeUpgrades"};
+const char* const kTogDefKey[T_Count] = {"F10", "F12", "None", "None", "None", "None", "None", "None"};
+const Feat kTogFeat[T_Count] = {F_Count, F_Count, F_Ammo, F_Ammo, F_Execute, F_Gadgets, F_Undetectable, F_FreeUpgrades};
+enum Act { A_Emp, A_Points, A_Count };
+const char* const kActKey[A_Count] = {"PortableEMP", "AddPoints"};
+const char* const kActDefKey[A_Count] = {"F4", "None"};
+
 struct Config {
-    int keyGod = VK_F10;
-    int keyInvisible = VK_F12;
+    int keyTog[T_Count] = {};
+    int keyAct[A_Count] = {};
     int modifier = 0;
-    bool startGod = false;
-    bool startInvisible = false;
+    bool tog[T_Count] = {};  // [Cheats] values
+    int addPoints = 1000;
     bool refillHealth = true;
     bool beep = true;
     bool log = true;
@@ -117,11 +230,14 @@ void LoadConfig() {
         GetPrivateProfileStringA("Keys", name, def, buf, sizeof(buf), ini);
         return ParseKey(buf);
     };
-    g_cfg.keyGod = key("God", "F10");
-    g_cfg.keyInvisible = key("Invisible", "F12");
+    for (int i = 0; i < T_Count; ++i) {
+        g_cfg.keyTog[i] = key(kTogKey[i], kTogDefKey[i]);
+        g_cfg.tog[i] = GetPrivateProfileIntA("Cheats", kTogKey[i], 0, ini) != 0;
+    }
+    for (int i = 0; i < A_Count; ++i) g_cfg.keyAct[i] = key(kActKey[i], kActDefKey[i]);
     g_cfg.modifier = key("Modifier", "None");
-    g_cfg.startGod = GetPrivateProfileIntA("Cheats", "God", 0, ini) != 0;
-    g_cfg.startInvisible = GetPrivateProfileIntA("Cheats", "Invisible", 0, ini) != 0;
+    int pts = GetPrivateProfileIntA("Cheats", "AddPointsAmount", 1000, ini);
+    g_cfg.addPoints = pts < 1 ? 1 : pts > 100000 ? 100000 : pts;
     g_cfg.refillHealth = GetPrivateProfileIntA("Cheats", "RefillHealth", 1, ini) != 0;
     g_cfg.beep = GetPrivateProfileIntA("Cheats", "Beep", 1, ini) != 0;
     g_cfg.log = GetPrivateProfileIntA("Cheats", "Log", 1, ini) != 0;
@@ -134,6 +250,8 @@ inline float& F32(BYTE* p, DWORD off) { return *reinterpret_cast<float*>(p + off
 
 using TickFn = void(__fastcall*)(BYTE* eng, void*, float dt);
 using PtrFn = BYTE*(__fastcall*)(BYTE* self, void*);
+using VoidFn = void(__fastcall*)(BYTE* self, void*);
+using BoolArgFn = void(__fastcall*)(BYTE* self, void*, int on);  // thiscall, one stack arg
 TickFn g_origTick = reinterpret_cast<TickFn>(FN_Tick);
 
 // True in a networked session. Treated as networked if the flag can't be read.
@@ -149,12 +267,21 @@ void Beep2(bool on) {
     if (g_cfg.beep) MessageBeep(on ? MB_ICONASTERISK : MB_ICONHAND);
 }
 
+// A pointer that can be an object in the game heap with a vtable in the exe.
+bool LooksLikeObject(BYTE* p) {
+    DWORD a = reinterpret_cast<DWORD>(p);
+    if (a < 0x10000 || (a & 3)) return false;
+    DWORD vt = U32(p, 0);
+    return vt >= 0x00F00000 && vt < 0x01400000;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Cheat state (game thread only)
 // ---------------------------------------------------------------------------------------------
-bool g_god = false;
-bool g_invisible = false;
-bool g_prevKey[2] = {};
+bool g_on[T_Count] = {};
+bool g_prevTog[T_Count] = {};
+bool g_prevAct[A_Count] = {};
+bool g_pendingAct[A_Count] = {};
 bool g_warnedNet = false;
 
 // The pawn the flags were applied to, and which bits the plugin set itself (only those are cleared).
@@ -162,6 +289,26 @@ BYTE* g_pawn = nullptr;
 bool g_setGod = false;
 bool g_setInvisible = false;
 float g_maxHealth = 0.f;
+float g_lastTime = -1.f;  // LevelInfo TimeSeconds of the previous tick
+
+// Mark manager the execute flag was set on.
+BYTE* g_mm = nullptr;
+bool g_setExec = false;
+
+// Guns the ammo bits were set on. Kept until the bits are cleared again.
+struct Gun {
+    BYTE* w;
+    DWORD vt;
+    bool unl;  // we set +0x854 & 0x40
+    bool mag;  // we set +0x85C & 0x200
+};
+Gun g_guns[8];
+int g_nGuns = 0;
+
+// Unlimited gadgets: count seen on the previous tick, when a drop was seen, last refill.
+int g_gadgetPrev = -1;
+DWORD g_gadgetDropAt = 0;
+DWORD g_lastRefill = 0;
 
 // Class name of a polymorphic object from its MSVC RTTI ("UMovementState"), or nullptr.
 const char* ClassName(BYTE* obj) {
@@ -265,23 +412,234 @@ void DiagTick(BYTE* pc, BYTE* pawn, bool report) {
 // ---------------------------------------------------------------------------------------------
 // Applying the flags
 // ---------------------------------------------------------------------------------------------
-void ApplyFlag(BYTE* pawn, DWORD off, DWORD bit, bool want, bool& setByUs, const char* what) {
-    DWORD& v = U32(pawn, off);
+void ApplyFlag(BYTE* obj, DWORD off, DWORD bit, bool want, bool& setByUs, const char* what) {
+    DWORD& v = U32(obj, off);
     bool has = (v & bit) != 0;
     if (want && !has) {
         v |= bit;
         setByUs = true;
-        Log("%s on (pawn %p)", what, pawn);
+        Log("%s on (%p)", what, obj);
     } else if (!want && has && setByUs) {
         v &= ~bit;
         setByUs = false;
-        Log("%s off (pawn %p)", what, pawn);
+        Log("%s off (%p)", what, obj);
     } else if (!want && setByUs) {
         setByUs = false;  // someone else cleared it
     }
 }
 
+// The player's inventory (back pointer +0x2C == pawn), or null.
+BYTE* Inventory(BYTE* pawn) {
+    BYTE* inv = PTR(pawn, PAWN_Inventory);
+    DWORD a = reinterpret_cast<DWORD>(inv);
+    if (a < 0x10000 || (a & 3) || PTR(inv, INV_Pawn) != pawn) return nullptr;
+    return inv;
+}
+
+// Clears bits the plugin set on a remembered gun, if it is still the same object.
+void RestoreGun(Gun& g, bool unl, bool mag) {
+    unl &= g.unl;
+    mag &= g.mag;
+    __try {
+        if (U32(g.w, 0) == g.vt) {
+            if (unl) U32(g.w, WPN_Flags854) &= ~BIT_Unlimited;
+            if (mag) U32(g.w, WPN_Flags85C) &= ~BIT_NoMagUse;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    if (unl) g.unl = false;
+    if (mag) g.mag = false;
+}
+
+void CompactGuns() {
+    int n = 0;
+    for (int i = 0; i < g_nGuns; ++i)
+        if (g_guns[i].unl || g_guns[i].mag) g_guns[n++] = g_guns[i];
+    g_nGuns = n;
+}
+
+// Sets / clears the ammo bits on one carried gun.
+void ApplyGun(BYTE* pawn, BYTE* w, bool unl, bool mag) {
+    if (!w || !LooksLikeObject(w) || PTR(w, WPN_Owner) != pawn) return;
+    Gun* g = nullptr;
+    for (int i = 0; i < g_nGuns; ++i)
+        if (g_guns[i].w == w) g = &g_guns[i];
+    DWORD& f854 = U32(w, WPN_Flags854);
+    DWORD& f85C = U32(w, WPN_Flags85C);
+    bool needUnl = unl && !(f854 & BIT_Unlimited);
+    bool needMag = mag && !(f85C & BIT_NoMagUse);
+    if (!g) {
+        if (!needUnl && !needMag) return;
+        if (g_nGuns == (int)(sizeof(g_guns) / sizeof(g_guns[0]))) {
+            RestoreGun(g_guns[0], true, true);  // oldest: a gun dropped long ago
+            CompactGuns();
+        }
+        g = &g_guns[g_nGuns++];
+        *g = {w, U32(w, 0), false, false};
+    }
+    if (needUnl) {
+        f854 |= BIT_Unlimited;
+        g->unl = true;
+        Log("Unlimited ammo on gun %p (%s)", w, ClassName(w) ? ClassName(w) : "?");
+    } else if (!unl && g->unl) {
+        f854 &= ~BIT_Unlimited;
+        g->unl = false;
+        Log("Unlimited ammo off gun %p", w);
+    }
+    if (needMag) {
+        f85C |= BIT_NoMagUse;
+        g->mag = true;
+        Log("No reload on gun %p (%s)", w, ClassName(w) ? ClassName(w) : "?");
+    } else if (!mag && g->mag) {
+        f85C &= ~BIT_NoMagUse;
+        g->mag = false;
+        Log("No reload off gun %p", w);
+    }
+}
+
+void ApplyAmmo(BYTE* pawn, bool unl, bool mag) {
+    if (!unl || !mag) {
+        // Every remembered gun, carried or not (dropped, swapped), loses the bits of a cheat that is off.
+        for (int i = 0; i < g_nGuns; ++i) RestoreGun(g_guns[i], !unl, !mag);
+        CompactGuns();
+    }
+    if (!pawn || (!unl && !mag)) return;
+    BYTE* held = PTR(pawn, PAWN_Weapon);
+    if (BYTE* inv = Inventory(pawn)) {
+        ApplyGun(pawn, PTR(inv, INV_Gun1), unl, mag);
+        ApplyGun(pawn, PTR(inv, INV_Gun2), unl, mag);
+    }
+    ApplyGun(pawn, held, unl, mag);
+}
+
+// First item of the gadget stack of a type, or null.
+BYTE* GadgetItem(BYTE* inv, BYTE type) {
+    int n = (int)U32(inv, INV_NumStacks);
+    BYTE** stacks = reinterpret_cast<BYTE**>(PTR(inv, INV_Stacks));
+    if (n <= 0 || n > 64 || !stacks) return nullptr;
+    for (int i = 0; i < n; ++i) {
+        BYTE* s = stacks[i];
+        if (!s || *(s + STACK_Type) != type) continue;
+        BYTE** items = reinterpret_cast<BYTE**>(PTR(s, STACK_Items));
+        if ((int)U32(s, STACK_Count) <= 0 || !items) return nullptr;
+        BYTE* item = items[0];
+        return item && LooksLikeObject(item) ? item : nullptr;
+    }
+    return nullptr;
+}
+
+// Gadgets carried (all stacks) plus portable EMP charges; -1 if unknown.
+int GadgetTotal(BYTE* inv) {
+    int n = (int)U32(inv, INV_NumStacks);
+    BYTE** stacks = reinterpret_cast<BYTE**>(PTR(inv, INV_Stacks));
+    if (n < 0 || n > 64 || (n && !stacks)) return -1;
+    int total = 0;
+    for (int i = 0; i < n; ++i) {
+        BYTE* s = stacks[i];
+        if (!s) continue;
+        int c = (int)U32(s, STACK_Count);
+        if (c > 0 && c < 1000) total += c;
+    }
+    if (BYTE* emp = GadgetItem(inv, GADGET_PortableEMP)) {
+        int c = (int)U32(emp, EMP_Charges);
+        if (c > 0 && c < 1000) total += c;
+    }
+    return total;
+}
+
+// Unlimited gadgets: a drop in the count is refilled by the game's weapon stash refill (spawns the
+// missing loadout gadgets into the inventory and resets the portable EMP's charges). Waits 0.75 s so a
+// throw finishes first; at most once a second.
+void ApplyGadgets(BYTE* pawn, bool running) {
+    BYTE* inv = Inventory(pawn);
+    if (!inv) return;
+    int total = GadgetTotal(inv);
+    if (total < 0) return;
+    DWORD now = GetTickCount();
+    if (g_gadgetPrev >= 0 && total < g_gadgetPrev && !g_gadgetDropAt) g_gadgetDropAt = now ? now : 1;
+    g_gadgetPrev = total;
+    if (!g_gadgetDropAt || !running) return;
+    if (now - g_gadgetDropAt < 750 || now - g_lastRefill < 1000) return;
+    g_gadgetDropAt = 0;
+    g_lastRefill = now;
+    reinterpret_cast<VoidFn>(FN_RefillGadgets)(inv, nullptr);
+    int after = GadgetTotal(inv);
+    Log("Gadgets refilled: %d -> %d", total, after);
+    g_gadgetPrev = after;
+}
+
+void UseEmp(BYTE* pawn) {
+    BYTE* inv = Inventory(pawn);
+    BYTE* item = inv ? GadgetItem(inv, GADGET_PortableEMP) : nullptr;
+    if (!item) {
+        Log("Portable EMP key: no portable EMP carried");
+        return;
+    }
+    DWORD st = U32(item, EMP_State);
+    int charges = (int)U32(item, EMP_Charges);
+    if (st & 2) {
+        Log("Portable EMP key: already on");
+        return;
+    }
+    if (st & 1) {
+        Log("Portable EMP key: malfunctioning (story)");
+        return;
+    }
+    if (charges <= 0) {
+        Log("Portable EMP key: no charges left");
+        return;
+    }
+    // SetActive(1) turns it off instead (and uses a charge) when it isn't fully recharged.
+    if (F32(item, EMP_Energy) != F32(item, EMP_EnergyMax)) {
+        Log("Portable EMP key: recharging");
+        return;
+    }
+    reinterpret_cast<BoolArgFn>(FN_EmpSetActive)(item, nullptr, 1);
+    Log("Portable EMP fired (item %p, %d charge(s), state %08lX -> %08lX)", item, charges, st, U32(item, EMP_State));
+    Beep2(true);
+}
+
+void AddPoints(BYTE* pc) {
+    BYTE* prof = reinterpret_cast<PtrFn>(FN_GetProfile)(pc, nullptr);
+    if (!prof) {
+        Log("Add points key: no profile");
+        return;
+    }
+    int cur = (int)U32(prof, PROF_Points);
+    int add = g_cfg.addPoints;
+    if (cur < 0 || cur > 99999999 - add) {
+        Log("Add points key: points %d, not changed", cur);
+        return;
+    }
+    U32(prof, PROF_Points) += add;
+    U32(prof, PROF_Earned) += add;
+    Log("P.E.C. points %d -> %d (+%d)", cur, cur + add, add);
+    Beep2(true);
+}
+
+bool Want(Tog t, bool allowed) {
+    return allowed && g_on[t] && (kTogFeat[t] == F_Count || g_feat[kTogFeat[t]]);
+}
+
 void Apply(BYTE* eng) {
+    bool net = Networked();
+    bool allowed = !net;
+    bool any = false;
+    for (int i = 0; i < T_Count; ++i) any |= g_on[i];
+    if (net && any && !g_warnedNet) {
+        g_warnedNet = true;
+        Log("Networked session: cheats are not applied (they would desync the session)");
+    }
+    if (!net) g_warnedNet = false;
+
+    // Code patches don't depend on the pawn (restored as soon as a session is networked).
+    if (g_feat[F_Undetectable]) {
+        bool u = Want(T_Undetectable, allowed);
+        SetPatch(g_patchVision, u);
+        SetPatch(g_patchDetect, u);
+    }
+    if (g_feat[F_FreeUpgrades]) SetPatch(g_patchPrice, Want(T_FreeUpgrades, allowed));
+
     BYTE* pc = nullptr;
     BYTE* pawn = nullptr;
     __try {
@@ -296,55 +654,126 @@ void Apply(BYTE* eng) {
         g_pawn = pawn;
         g_setGod = g_setInvisible = false;
         g_maxHealth = 0.f;
+        g_lastTime = -1.f;
         g_diagPrimed = false;
+        g_nGuns = 0;
+        g_gadgetPrev = -1;
+        g_gadgetDropAt = 0;
         memset(g_ctrlVt, 0, sizeof(g_ctrlVt));
         memset(g_pawnVt, 0, sizeof(g_pawnVt));
         if (pawn) Log("Player pawn %p (controller %p)", pawn, pc);
     }
-    if (!pawn) return;
-
-    bool net = Networked();
-    bool allowed = !net;
-    if (net && (g_god || g_invisible) && !g_warnedNet) {
-        g_warnedNet = true;
-        Log("Networked session: cheats are not applied (they would desync the session)");
+    if (!pawn) {
+        for (bool& a : g_pendingAct) a = false;
+        return;
     }
-    if (!net) g_warnedNet = false;
+
+    // The game runs (not paused, in a menu or loading) when its clock moved since the last tick.
+    bool running = false;
+    __try {
+        BYTE* level = PTR(pawn, ACTOR_Level);
+        float t = level ? F32(level, LEVEL_Time) : -1.f;
+        running = g_lastTime >= 0.f && t != g_lastTime;
+        g_lastTime = t;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
 
     __try {
-        ApplyFlag(pawn, PAWN_Bools698, BIT_God, allowed && g_god, g_setGod, "God mode");
-        ApplyFlag(pawn, ACTOR_Bools3D4, BIT_Invisible, allowed && g_invisible, g_setInvisible, "Invisible");
+        ApplyFlag(pawn, PAWN_Bools698, BIT_God, Want(T_God, allowed), g_setGod, "God mode");
+        ApplyFlag(pawn, ACTOR_Bools3D4, BIT_Invisible, Want(T_Invisible, allowed), g_setInvisible, "Invisible");
 
         BYTE* health = PTR(pawn, PAWN_Health);
         if (health) {
             float h = F32(health, HEALTH_Value);
             if (h > g_maxHealth && h < 100000.f) g_maxHealth = h;
             // God mode keeps you alive at 1; refill so the low-health effects don't stay on.
-            if (allowed && g_god && g_cfg.refillHealth && g_maxHealth > 0.f && h > 0.f && h < g_maxHealth)
+            if (Want(T_God, allowed) && g_cfg.refillHealth && g_maxHealth > 0.f && h > 0.f && h < g_maxHealth)
                 F32(health, HEALTH_Value) = g_maxHealth;
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
 
+    if (g_feat[F_Ammo]) {
+        __try {
+            ApplyAmmo(pawn, Want(T_Ammo, allowed), Want(T_NoReload, allowed));
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+        }
+    }
+
+    if (g_feat[F_Execute]) {
+        __try {
+            BYTE* mm = PTR(pc, PC_MarkManager);
+            if (mm && U32(mm, 0) != VT_MarkManager) mm = nullptr;
+            if (mm != g_mm) {
+                g_mm = mm;
+                g_setExec = false;
+            }
+            if (mm) ApplyFlag(mm, MM_Flags, BIT_ExecNoTokens, Want(T_Execute, allowed), g_setExec, "Execute ready");
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+        }
+    }
+
+    if (g_feat[F_Gadgets] && Want(T_Gadgets, allowed)) {
+        __try {
+            ApplyGadgets(pawn, running);
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            Log("Gadget refill faulted");
+        }
+    } else {
+        g_gadgetPrev = -1;
+        g_gadgetDropAt = 0;
+    }
+
+    // Key actions run only while the game runs and outside a networked session.
+    if (g_pendingAct[A_Emp] && (!allowed || running)) {
+        g_pendingAct[A_Emp] = false;
+        if (allowed && g_feat[F_Emp]) {
+            __try {
+                UseEmp(pawn);
+            } __except (EXCEPTION_EXECUTE_HANDLER) {
+                Log("Portable EMP key faulted");
+            }
+        }
+    }
+    if (g_pendingAct[A_Points] && (!allowed || running)) {
+        g_pendingAct[A_Points] = false;
+        if (allowed && g_feat[F_Points]) {
+            __try {
+                AddPoints(pc);
+            } __except (EXCEPTION_EXECUTE_HANDLER) {
+                Log("Add points key faulted");
+            }
+        }
+    }
+
     if (g_cfg.diagPose) {
-        if (allowed && g_invisible) DiagTick(pc, pawn, true);
+        if (Want(T_Invisible, allowed)) DiagTick(pc, pawn, true);
         else g_diagPrimed = false;
     }
 }
 
 void PollKeys() {
-    const int keys[2] = {g_cfg.keyGod, g_cfg.keyInvisible};
     bool fg = GameIsForeground() && !Networked();  // keys do nothing in a networked session
     bool mod = !g_cfg.modifier || (GetAsyncKeyState(g_cfg.modifier) & 0x8000);
-    for (int i = 0; i < 2; ++i) {
-        bool down = fg && keys[i] && (GetAsyncKeyState(keys[i]) & 0x8000);
-        if (down && !g_prevKey[i] && mod) {
-            bool& flag = i == 0 ? g_god : g_invisible;
-            flag = !flag;
-            Log("%s key: %s", i == 0 ? "God" : "Invisible", flag ? "ON" : "off");
-            Beep2(flag);
+    for (int i = 0; i < T_Count; ++i) {
+        int k = g_cfg.keyTog[i];
+        bool down = fg && k && (GetAsyncKeyState(k) & 0x8000);
+        if (down && !g_prevTog[i] && mod) {
+            if (kTogFeat[i] != F_Count && !g_feat[kTogFeat[i]]) {
+                Log("%s key: not available on this game build", kTogKey[i]);
+            } else {
+                g_on[i] = !g_on[i];
+                Log("%s key: %s", kTogKey[i], g_on[i] ? "ON" : "off");
+                Beep2(g_on[i]);
+            }
         }
-        g_prevKey[i] = down;
+        g_prevTog[i] = down;
+    }
+    for (int i = 0; i < A_Count; ++i) {
+        int k = g_cfg.keyAct[i];
+        bool down = fg && k && (GetAsyncKeyState(k) & 0x8000);
+        if (down && !g_prevAct[i] && mod) g_pendingAct[i] = true;
+        g_prevAct[i] = down;
     }
 }
 
@@ -388,8 +817,39 @@ bool Install() {
         }
     }
     if (!ok) return false;
+
+    static const char* const kFeatName[F_Count] = {"ammo", "execute", "gadgets", "portable EMP key",
+                                                   "points", "free upgrades", "undetectable"};
+    for (int f = 0; f < F_Count; ++f) g_feat[f] = true;
+    for (const FeatSig& fs : kFeatSigs)
+        if (!CheckBytes(fs.s.va, fs.s.hex)) {
+            Log("Signature mismatch at %08lX (%s): %s disabled", fs.s.va, fs.s.what, kFeatName[fs.f]);
+            g_feat[fs.f] = false;
+        }
+    if (g_feat[F_Undetectable] && (!Same(g_patchVision.va, g_patchVision.orig, g_patchVision.n) ||
+                                   !Same(g_patchDetect.va, g_patchDetect.orig, g_patchDetect.n))) {
+        Log("Undetectable sites already changed by something else: disabled");
+        g_feat[F_Undetectable] = false;
+    }
+    if (g_feat[F_FreeUpgrades] && !Same(g_patchPrice.va, g_patchPrice.orig, g_patchPrice.n)) {
+        Log("Upgrade price site already changed by something else: free upgrades disabled");
+        g_feat[F_FreeUpgrades] = false;
+    }
+
     g_origTick = reinterpret_cast<TickFn>(tick);
     return PatchSlot(VT_GameEngine, SLOT_Tick, reinterpret_cast<void*>(&Hook_Tick));
+}
+
+void LogState(const char* head) {
+    char line[512];
+    int n = snprintf(line, sizeof(line), "%s:", head);
+    for (int i = 0; i < T_Count && n < (int)sizeof(line); ++i)
+        n += snprintf(line + n, sizeof(line) - n, " %s=%d(key 0x%X)", kTogKey[i], g_on[i], g_cfg.keyTog[i]);
+    for (int i = 0; i < A_Count && n < (int)sizeof(line); ++i)
+        n += snprintf(line + n, sizeof(line) - n, " %s key 0x%X", kActKey[i], g_cfg.keyAct[i]);
+    Log("%s", line);
+    Log("  Modifier=0x%X AddPointsAmount=%d RefillHealth=%d Diagnostics.Pose=%d", g_cfg.modifier, g_cfg.addPoints,
+        g_cfg.refillHealth, g_cfg.diagPose);
 }
 
 }  // namespace
@@ -408,11 +868,8 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         g_log = OpenLog(g_dir, "ConvictionCheats");
     }
     g_pid = GetCurrentProcessId();
-    g_god = g_cfg.startGod;
-    g_invisible = g_cfg.startInvisible;
-    Log("ConvictionCheats 1 loaded: God=0x%X Invisible=0x%X Modifier=0x%X start God=%d Invisible=%d "
-        "RefillHealth=%d Diagnostics.Pose=%d",
-        g_cfg.keyGod, g_cfg.keyInvisible, g_cfg.modifier, g_god, g_invisible, g_cfg.refillHealth, g_cfg.diagPose);
+    for (int i = 0; i < T_Count; ++i) g_on[i] = g_cfg.tog[i];
+    LogState("ConvictionCheats 2 loaded");
     if (!Install()) {
         Log("Unsupported game build; nothing was changed");
         return TRUE;
@@ -423,13 +880,16 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
 
 // Re-reads this mod's INI and applies every setting that can change while the game runs.
 // Called by Conviction.Sync on the game thread, outside a running co-op match. Returns 1.
-// Keys, RefillHealth and Beep are read when used. [Cheats] God / Invisible only set the state the
-// cheats start in, so the current on/off state is kept (they apply at the next game start).
+// Keys, amounts, RefillHealth and Beep apply at once. [Cheats] God / Invisible only set the state the
+// cheats start in (next game start). The other [Cheats] switches apply when their value changed, so a
+// reload doesn't undo what the keys switched.
 extern "C" __declspec(dllexport) int __cdecl ConvictionReload() {
     if (!g_dir[0]) return 1;
+    bool old[T_Count];
+    memcpy(old, g_cfg.tog, sizeof(old));
     LoadConfig();
-    Log("Settings reloaded (Conviction.Sync): God=0x%X Invisible=0x%X Modifier=0x%X RefillHealth=%d "
-        "Diagnostics.Pose=%d (cheats now God=%d Invisible=%d)",
-        g_cfg.keyGod, g_cfg.keyInvisible, g_cfg.modifier, g_cfg.refillHealth, g_cfg.diagPose, g_god, g_invisible);
+    for (int i = T_Ammo; i < T_Count; ++i)
+        if (g_cfg.tog[i] != old[i]) g_on[i] = g_cfg.tog[i];
+    LogState("Settings reloaded (Conviction.Sync)");
     return 1;
 }
