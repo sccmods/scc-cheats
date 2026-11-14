@@ -286,6 +286,8 @@ bool g_warnedNet = false;
 
 // The pawn the flags were applied to, and which bits the plugin set itself (only those are cleared).
 BYTE* g_pawn = nullptr;
+DWORD g_pawnVtable = 0;  // its vtable, to tell it is still that pawn
+DWORD g_pawnGen = 0;  // scc::LevelGen() when it was taken
 bool g_setGod = false;
 bool g_setInvisible = false;
 float g_maxHealth = 0.f;
@@ -293,6 +295,7 @@ float g_lastTime = -1.f;  // LevelInfo TimeSeconds of the previous tick
 
 // Mark manager the execute flag was set on.
 BYTE* g_mm = nullptr;
+DWORD g_mmGen = 0;
 bool g_setExec = false;
 
 // Guns the ammo bits were set on. Kept until the bits are cleared again.
@@ -617,6 +620,27 @@ void AddPoints(BYTE* pc) {
     Beep2(true);
 }
 
+// The player pawn changed within a level: clear the bits this plugin set on the old pawn and on the
+// guns it carried, if they are still those objects.
+void ForgetPawn() {
+    __try {
+        if (U32(g_pawn, 0) == g_pawnVtable) {
+            if (g_setGod) U32(g_pawn, PAWN_Bools698) &= ~BIT_God;
+            if (g_setInvisible) U32(g_pawn, ACTOR_Bools3D4) &= ~BIT_Invisible;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    for (int i = 0; i < g_nGuns; ++i) {
+        __try {
+            BYTE* owner = PTR(g_guns[i].w, WPN_Owner);
+            if (owner == g_pawn || !owner) RestoreGun(g_guns[i], true, true);
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+        }
+    }
+    g_nGuns = 0;
+    Log("Player pawn %p left: cheat flags taken off it", g_pawn);
+}
+
 bool Want(Tog t, bool allowed) {
     return allowed && g_on[t] && (kTogFeat[t] == F_Count || g_feat[kTogFeat[t]]);
 }
@@ -649,23 +673,35 @@ void Apply(BYTE* eng) {
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         pawn = nullptr;
     }
-    if (pawn != g_pawn) {
-        // A new pawn (map load, checkpoint respawn): the old one is gone, nothing to restore on it.
-        g_pawn = pawn;
+    if (!pawn) {
+        // No pawn for now (cutscene, menu, loading): keep the state; the same pawn may come back.
+        for (bool& a : g_pendingAct) a = false;
+        return;
+    }
+    DWORD gen = scc::LevelGen();
+    if (pawn != g_pawn || gen != g_pawnGen) {
+        // A new pawn (map load, checkpoint respawn, possession).
+        if (g_pawn && pawn != g_pawn && gen == g_pawnGen) ForgetPawn();  // same level: the old pawn may still exist
+        else g_nGuns = 0;                              // another level: those objects are gone
+        // A save made with a cheat on brings the flag back on the new pawn: still ours.
+        bool god = g_setGod, inv = g_setInvisible;
         g_setGod = g_setInvisible = false;
+        __try {
+            g_setGod = god && (U32(pawn, PAWN_Bools698) & BIT_God);
+            g_setInvisible = inv && (U32(pawn, ACTOR_Bools3D4) & BIT_Invisible);
+            g_pawnVtable = U32(pawn, 0);
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+        }
+        g_pawn = pawn;
+        g_pawnGen = gen;
         g_maxHealth = 0.f;
         g_lastTime = -1.f;
         g_diagPrimed = false;
-        g_nGuns = 0;
         g_gadgetPrev = -1;
         g_gadgetDropAt = 0;
         memset(g_ctrlVt, 0, sizeof(g_ctrlVt));
         memset(g_pawnVt, 0, sizeof(g_pawnVt));
-        if (pawn) Log("Player pawn %p (controller %p)", pawn, pc);
-    }
-    if (!pawn) {
-        for (bool& a : g_pendingAct) a = false;
-        return;
+        Log("Player pawn %p (controller %p)", pawn, pc);
     }
 
     // The game runs (not paused, in a menu or loading) when its clock moved since the last tick.
@@ -704,9 +740,17 @@ void Apply(BYTE* eng) {
         __try {
             BYTE* mm = PTR(pc, PC_MarkManager);
             if (mm && U32(mm, 0) != VT_MarkManager) mm = nullptr;
-            if (mm != g_mm) {
+            if (mm && (mm != g_mm || gen != g_mmGen)) {
+                // Clear the bit on a previous mark manager of this level; carry it if a save brought it back.
+                if (g_mm && mm != g_mm && g_setExec && gen == g_mmGen) {
+                    __try {
+                        if (U32(g_mm, 0) == VT_MarkManager) U32(g_mm, MM_Flags) &= ~BIT_ExecNoTokens;
+                    } __except (EXCEPTION_EXECUTE_HANDLER) {
+                    }
+                }
+                g_setExec = g_setExec && (U32(mm, MM_Flags) & BIT_ExecNoTokens);
                 g_mm = mm;
-                g_setExec = false;
+                g_mmGen = gen;
             }
             if (mm) ApplyFlag(mm, MM_Flags, BIT_ExecNoTokens, Want(T_Execute, allowed), g_setExec, "Execute ready");
         } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -874,6 +918,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         Log("Unsupported game build; nothing was changed");
         return TRUE;
     }
+    scc::InstallLevelGen();
     Log("Hooks installed");
     return TRUE;
 }
@@ -882,14 +927,22 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
 // Called by Conviction.Sync on the game thread, outside a running co-op match. Returns 1.
 // Keys, amounts, RefillHealth and Beep apply at once. [Cheats] God / Invisible only set the state the
 // cheats start in (next game start). The other [Cheats] switches apply when their value changed, so a
-// reload doesn't undo what the keys switched.
+// reload doesn't undo what the keys switched. They are marked local in the INI, so a co-op host's values
+// never reach this PC through Conviction.Sync.
+// A key rebound while the new one is held down doesn't fire until it is pressed again.
 extern "C" __declspec(dllexport) int __cdecl ConvictionReload() {
     if (!g_dir[0]) return 1;
     bool old[T_Count];
     memcpy(old, g_cfg.tog, sizeof(old));
+    Config was = g_cfg;
     LoadConfig();
     for (int i = T_Ammo; i < T_Count; ++i)
         if (g_cfg.tog[i] != old[i]) g_on[i] = g_cfg.tog[i];
+    bool fg = GameIsForeground() && !Networked();
+    for (int i = 0; i < T_Count; ++i)
+        if (g_cfg.keyTog[i] != was.keyTog[i]) g_prevTog[i] = fg && g_cfg.keyTog[i] && (GetAsyncKeyState(g_cfg.keyTog[i]) & 0x8000);
+    for (int i = 0; i < A_Count; ++i)
+        if (g_cfg.keyAct[i] != was.keyAct[i]) g_prevAct[i] = fg && g_cfg.keyAct[i] && (GetAsyncKeyState(g_cfg.keyAct[i]) & 0x8000);
     LogState("Settings reloaded (Conviction.Sync)");
     return 1;
 }
