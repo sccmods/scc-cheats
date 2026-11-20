@@ -13,7 +13,6 @@ da=SNYDEKODER
 ru=ЧИТЫ
 uk=ЧИТИ
 zh=作弊
-ar=الغش
 
 en=God mode, invisibility, ammo, gadget and P.E.C. cheats.
 fr=Triches : mode Dieu, invisibilité, munitions, gadgets et P.E.C.
@@ -27,7 +26,6 @@ da=Snydekoder til gudetilstand, usynlighed, ammunition, gadgets og P.E.C.
 ru=Читы на бессмертие, невидимость, патроны, гаджеты и очки P.E.C.
 uk=Чити: безсмертя, невидимість, набої, гаджети та P.E.C.
 zh=无敌、隐身、弹药、道具与 P.E.C. 作弊。
-ar=غش وضع الإله والاختفاء والذخيرة والأدوات ونقاط P.E.C.
 
 en=OPTIONS
 fr=OPTIONS
@@ -41,7 +39,6 @@ da=INDSTILLINGER
 ru=ПАРАМЕТРЫ
 uk=ПАРАМЕТРИ
 zh=选项
-ar=الخيارات
 
 en=GOD MODE KEY
 fr=TOUCHE MODE DIEU
@@ -55,7 +52,6 @@ da=TAST: GUDETILSTAND
 ru=КЛАВИША БЕССМЕРТИЯ
 uk=КЛАВІША БЕЗСМЕРТЯ
 zh=无敌模式键
-ar=مفتاح وضع الإله
 
 en=Press in game to switch god mode on or off.
 fr=En jeu, active ou désactive le mode Dieu.
@@ -69,7 +65,6 @@ da=Tryk i spillet for at slå gudetilstand til eller fra.
 ru=Нажмите в игре, чтобы включить или выключить бессмертие.
 uk=Натисніть у грі, щоб увімкнути чи вимкнути безсмертя.
 zh=游戏中按下以开关无敌模式。
-ar=اضغط أثناء اللعب لتشغيل وضع الإله أو إيقافه.
 
 en=INVISIBLE KEY
 fr=TOUCHE INVISIBILITÉ
@@ -83,7 +78,6 @@ da=TAST: USYNLIG
 ru=КЛАВИША НЕВИДИМОСТИ
 uk=КЛАВІША НЕВИДИМОСТІ
 zh=隐身键
-ar=مفتاح الاختفاء
 
 en=Press in game to switch invisibility on or off.
 fr=En jeu, active ou désactive l'invisibilité.
@@ -97,7 +91,6 @@ da=Tryk i spillet for at slå usynlighed til eller fra.
 ru=Нажмите в игре, чтобы включить или выключить невидимость.
 uk=Натисніть у грі, щоб увімкнути чи вимкнути невидимість.
 zh=游戏中按下以开关隐身。
-ar=اضغط أثناء اللعب لتشغيل الاختفاء أو إيقافه.
 
 en=UNLIMITED AMMO KEY
 fr=TOUCHE MUNITIONS ILLIMITÉES
@@ -111,7 +104,6 @@ da=TAST: UBEGRÆNSET AMMO
 ru=КЛАВИША БЕСКОНЕЧНЫХ ПАТРОНОВ
 uk=КЛАВІША НЕСКІНЧЕННИХ НАБОЇВ
 zh=无限弹药键
-ar=مفتاح ذخيرة لا نهائية
 
 en=Press in game to switch unlimited ammo on or off.
 fr=En jeu, active ou désactive les munitions illimitées.
@@ -125,7 +117,6 @@ da=Tryk i spillet for at slå ubegrænset ammunition til eller fra.
 ru=Нажмите в игре, чтобы включить или выключить бесконечные патроны.
 uk=Натисніть у грі, щоб увімкнути чи вимкнути нескінченні набої.
 zh=游戏中按下以开关无限弹药。
-ar=اضغط أثناء اللعب لتشغيل الذخيرة اللانهائية أو إيقافها.
 
 en=NO RELOAD KEY
 fr=TOUCHE SANS RECHARGE
@@ -139,7 +130,6 @@ da=TAST: INGEN GENLADNING
 ru=КЛАВИША БЕЗ ПЕРЕЗАРЯДКИ
 uk=КЛАВІША БЕЗ ПЕРЕЗАРЯДКИ
 zh=免换弹键
-ar=مفتاح بلا إعادة تلقيم
 
 en=Press in game to switch no reload on or off.
 fr=En jeu, active ou désactive le mode sans rechargement.
@@ -153,7 +143,6 @@ da=Tryk i spillet for at slå snydekoden uden genladning til eller fra.
 ru=Нажмите в игре, чтобы включить или выключить режим без перезарядки.
 uk=Натисніть у грі, щоб увімкнути чи вимкнути режим без перезарядки.
 zh=游戏中按下以开关免换弹。
-ar=اضغط أثناء اللعب لتشغيل إلغاء إعادة التلقيم أو إيقافه.
 
 en=EXECUTE READY KEY
 fr=TOUCHE EXÉCUTION PRÊTE
@@ -167,7 +156,6 @@ da=TAST: HENRETTELSE KLAR
 ru=КЛАВИША ГОТОВНОСТИ МЕТОК
 uk=КЛАВІША ГОТОВНОСТІ ПОЗНАЧОК
 zh=处决就绪键
-ar=مفتاح جاهزية التنفيذ
 
 en=Press in game to switch always-ready Mark and Execute on or off.
 fr=En jeu, active ou désactive Marquer et Exécuter toujours prêt.
@@ -181,7 +169,6 @@ da=Tryk i spillet for at slå Mark & Execute, der altid er klar, til eller fra.
 ru=Нажмите в игре, чтобы включить или выключить постоянную готовность «Отметить и уничтожить».
 uk=Натисніть у грі, щоб увімкнути чи вимкнути постійну готовність «Позначити й знищити».
 zh=游戏中按下以开关始终就绪的标记处决。
-ar=اضغط أثناء اللعب لتشغيل جاهزية حدد ونفذ الدائمة أو إيقافها.
 
 en=UNLIMITED GADGETS KEY
 fr=TOUCHE GADGETS ILLIMITÉS
@@ -195,7 +182,6 @@ da=TAST: UBEGRÆNSEDE GADGETS
 ru=КЛАВИША БЕСКОНЕЧНЫХ ГАДЖЕТОВ
 uk=КЛАВІША НЕСКІНЧЕННИХ ГАДЖЕТІВ
 zh=无限道具键
-ar=مفتاح أدوات لا نهائية
 
 en=Press in game to switch unlimited gadgets on or off.
 fr=En jeu, active ou désactive les gadgets illimités.
@@ -209,7 +195,6 @@ da=Tryk i spillet for at slå ubegrænsede gadgets til eller fra.
 ru=Нажмите в игре, чтобы включить или выключить бесконечные гаджеты.
 uk=Натисніть у грі, щоб увімкнути чи вимкнути нескінченні гаджети.
 zh=游戏中按下以开关无限道具。
-ar=اضغط أثناء اللعب لتشغيل الأدوات اللانهائية أو إيقافها.
 
 en=UNDETECTABLE KEY
 fr=TOUCHE INDÉTECTABLE
@@ -223,7 +208,6 @@ da=TAST: UOPDAGELIG
 ru=КЛАВИША НЕЗАМЕТНОСТИ
 uk=КЛАВІША НЕПОМІТНОСТІ
 zh=不被察觉键
-ar=مفتاح عدم الكشف
 
 en=Press in game to switch undetectable on or off.
 fr=En jeu, active ou désactive le mode indétectable.
@@ -237,7 +221,6 @@ da=Tryk i spillet for at slå uopdagelighed til eller fra.
 ru=Нажмите в игре, чтобы включить или выключить незаметность.
 uk=Натисніть у грі, щоб увімкнути чи вимкнути непомітність.
 zh=游戏中按下以开关不被察觉。
-ar=اضغط أثناء اللعب لتشغيل عدم الكشف أو إيقافه.
 
 en=FREE UPGRADES KEY
 fr=TOUCHE AMÉLIO. GRATUITES
@@ -251,7 +234,6 @@ da=TAST: GRATIS OPGRADERINGER
 ru=КЛАВИША БЕСПЛ. УЛУЧШЕНИЙ
 uk=КЛАВІША БЕЗКОШТ. ПОКРАЩЕНЬ
 zh=免费升级键
-ar=مفتاح الترقيات المجانية
 
 en=Press to switch free upgrades on or off.
 fr=Active ou désactive les améliorations gratuites.
@@ -265,7 +247,6 @@ da=Tryk for at slå gratis opgraderinger til eller fra.
 ru=Нажмите, чтобы включить или выключить бесплатные улучшения.
 uk=Натисніть, щоб увімкнути чи вимкнути безкоштовні покращення.
 zh=按下以开关免费升级。
-ar=اضغط لتشغيل الترقيات المجانية أو إيقافها.
 
 en=PORTABLE EMP KEY
 fr=TOUCHE IEM PORTATIVE
@@ -279,7 +260,6 @@ da=TAST: BÆRBAR EMP
 ru=КЛАВИША ПОРТАТИВНОГО ЭМИ
 uk=КЛАВІША ПОРТАТИВНОГО ЕМІ
 zh=便携 EMP 键
-ar=مفتاح EMP المحمول
 
 en=Press in game to fire the portable EMP you carry.
 fr=En jeu, déclenche l'IEM portative que vous avez sur vous.
@@ -293,7 +273,6 @@ da=Tryk i spillet for at affyre den bærbare EMP, du har på dig.
 ru=Нажмите в игре, чтобы применить портативный ЭМИ.
 uk=Натисніть у грі, щоб активувати портативний ЕМІ, який ви несете.
 zh=游戏中按下以发动你携带的便携 EMP。
-ar=اضغط أثناء اللعب لإطلاق EMP المحمول الذي معك.
 
 en=ADD POINTS KEY
 fr=TOUCHE AJOUT DE POINTS
@@ -307,7 +286,6 @@ da=TAST: TILFØJ POINT
 ru=КЛАВИША ДОБАВЛЕНИЯ ОЧКОВ
 uk=КЛАВІША ДОДАВАННЯ ОЧОК
 zh=加点数键
-ar=مفتاح إضافة النقاط
 
 en=Press in game to add P.E.C. points to your profile.
 fr=En jeu, ajoute des points P.E.C. à votre profil.
@@ -321,7 +299,6 @@ da=Tryk i spillet for at føje P.E.C.-point til din profil.
 ru=Нажмите в игре, чтобы добавить очки P.E.C. в профиль.
 uk=Натисніть у грі, щоб додати очки P.E.C. до профілю.
 zh=游戏中按下为你的档案添加 P.E.C. 点数。
-ar=اضغط أثناء اللعب لإضافة نقاط P.E.C. إلى ملفك الشخصي.
 
 en=HOLD WITH
 fr=MAINTENIR AVEC
@@ -335,7 +312,6 @@ da=HOLD SAMMEN MED
 ru=УДЕРЖИВАТЬ С
 uk=УТРИМУВАТИ З
 zh=组合键
-ar=مع الضغط على
 
 en=NONE
 fr=AUCUNE
@@ -349,7 +325,6 @@ da=INGEN
 ru=НЕТ
 uk=НЕМАЄ
 zh=无
-ar=بلا
 
 en=CTRL
 fr=CTRL
@@ -363,7 +338,6 @@ da=CTRL
 ru=CTRL
 uk=CTRL
 zh=CTRL
-ar=CTRL
 
 en=SHIFT
 fr=SHIFT
@@ -377,7 +351,6 @@ da=SHIFT
 ru=SHIFT
 uk=SHIFT
 zh=SHIFT
-ar=SHIFT
 
 en=ALT
 fr=ALT
@@ -391,7 +364,6 @@ da=ALT
 ru=ALT
 uk=ALT
 zh=ALT
-ar=ALT
 
 en=LEFT CTRL
 fr=CTRL GAUCHE
@@ -405,7 +377,6 @@ da=VENSTRE CTRL
 ru=ЛЕВЫЙ CTRL
 uk=ЛІВИЙ CTRL
 zh=左 CTRL
-ar=CTRL الأيسر
 
 en=RIGHT CTRL
 fr=CTRL DROIT
@@ -419,7 +390,6 @@ da=HØJRE CTRL
 ru=ПРАВЫЙ CTRL
 uk=ПРАВИЙ CTRL
 zh=右 CTRL
-ar=CTRL الأيمن
 
 en=LEFT SHIFT
 fr=SHIFT GAUCHE
@@ -433,7 +403,6 @@ da=VENSTRE SHIFT
 ru=ЛЕВЫЙ SHIFT
 uk=ЛІВИЙ SHIFT
 zh=左 SHIFT
-ar=SHIFT الأيسر
 
 en=RIGHT SHIFT
 fr=SHIFT DROIT
@@ -447,7 +416,6 @@ da=HØJRE SHIFT
 ru=ПРАВЫЙ SHIFT
 uk=ПРАВИЙ SHIFT
 zh=右 SHIFT
-ar=SHIFT الأيمن
 
 en=LEFT ALT
 fr=ALT GAUCHE
@@ -461,7 +429,6 @@ da=VENSTRE ALT
 ru=ЛЕВЫЙ ALT
 uk=ЛІВИЙ ALT
 zh=左 ALT
-ar=ALT الأيسر
 
 en=RIGHT ALT
 fr=ALT DROIT
@@ -475,7 +442,6 @@ da=HØJRE ALT
 ru=ПРАВЫЙ ALT
 uk=ПРАВИЙ ALT
 zh=右 ALT
-ar=ALT الأيمن
 
 en=Key you must hold with the cheat keys, so you don't hit them by accident.
 fr=Touche à maintenir avec les touches de triche, pour ne pas les presser par erreur.
@@ -489,7 +455,6 @@ da=Tast, du skal holde sammen med snydetasterne, så du ikke rammer dem ved et u
 ru=Клавиша, которую надо удерживать вместе с клавишами читов, чтобы не нажать их случайно.
 uk=Клавіша, яку треба утримувати разом із клавішами читів, щоб не натиснути їх випадково.
 zh=使用作弊键时需同时按住的键，防止误触。
-ar=مفتاح يجب الضغط عليه مع مفاتيح الغش حتى لا تضغطها بالخطأ.
 
 en=GOD MODE AT START
 fr=MODE DIEU AU DÉMARRAGE
@@ -503,7 +468,6 @@ da=GUDETILSTAND VED START
 ru=БЕССМЕРТИЕ С НАЧАЛА
 uk=БЕЗСМЕРТЯ ВІД ПОЧАТКУ
 zh=开局无敌
-ar=وضع الإله عند البدء
 
 en=God mode is already on when the game starts.
 fr=Le mode Dieu est déjà actif au lancement du jeu.
@@ -517,7 +481,6 @@ da=Gudetilstand er allerede slået til, når spillet starter.
 ru=Бессмертие включено сразу при запуске игры.
 uk=Безсмертя увімкнене вже під час запуску гри.
 zh=游戏启动时即开启无敌模式。
-ar=وضع الإله مفعل عند بدء اللعبة.
 
 en=INVISIBLE AT START
 fr=INVISIBLE AU DÉMARRAGE
@@ -531,7 +494,6 @@ da=USYNLIG VED START
 ru=НЕВИДИМОСТЬ С НАЧАЛА
 uk=НЕВИДИМІСТЬ ВІД ПОЧАТКУ
 zh=开局隐身
-ar=الاختفاء عند البدء
 
 en=Invisibility is already on when the game starts.
 fr=L'invisibilité est déjà active au lancement du jeu.
@@ -545,7 +507,6 @@ da=Usynlighed er allerede slået til, når spillet starter.
 ru=Невидимость включена сразу при запуске игры.
 uk=Невидимість увімкнена вже під час запуску гри.
 zh=游戏启动时即开启隐身。
-ar=الاختفاء مفعل عند بدء اللعبة.
 
 en=UNLIMITED AMMO
 fr=MUNITIONS ILLIMITÉES
@@ -559,7 +520,6 @@ da=UBEGRÆNSET AMMO
 ru=БЕСКОНЕЧНЫЕ ПАТРОНЫ
 uk=НЕСКІНЧЕННІ НАБОЇ
 zh=无限弹药
-ar=ذخيرة لا نهائية
 
 en=Your guns never use reserve ammo.
 fr=Vos armes n'entament jamais les munitions de réserve.
@@ -573,7 +533,6 @@ da=Dine våben bruger aldrig reserveammunition.
 ru=Запасные патроны не расходуются.
 uk=Зброя ніколи не витрачає запасні набої.
 zh=枪械不消耗备用弹药。
-ar=لا تستهلك أسلحتك الذخيرة الاحتياطية أبدا.
 
 en=NO RELOAD
 fr=SANS RECHARGEMENT
@@ -587,7 +546,6 @@ da=INGEN GENLADNING
 ru=БЕЗ ПЕРЕЗАРЯДКИ
 uk=БЕЗ ПЕРЕЗАРЯДКИ
 zh=免换弹
-ar=بلا إعادة تلقيم
 
 en=Your guns' magazines never empty.
 fr=Les chargeurs de vos armes ne se vident jamais.
@@ -601,7 +559,6 @@ da=Dine våbens magasiner tømmes aldrig.
 ru=Магазины вашего оружия никогда не пустеют.
 uk=Магазини вашої зброї ніколи не порожніють.
 zh=枪械弹匣永不打空。
-ar=لا تفرغ مخازن أسلحتك أبدا.
 
 en=EXECUTE READY
 fr=EXÉCUTION PRÊTE
@@ -615,7 +572,6 @@ da=HENRETTELSE KLAR
 ru=МЕТКИ ВСЕГДА ГОТОВЫ
 uk=ПОЗНАЧКИ ЗАВЖДИ ГОТОВІ
 zh=处决就绪
-ar=جاهزية التنفيذ
 
 en=Mark and Execute without takedowns first.
 fr=Marquer et Exécuter sans neutralisation préalable.
@@ -629,7 +585,6 @@ da=Mark & Execute uden nedkæmpninger først.
 ru=«Отметить и уничтожить» без предварительной рукопашной атаки.
 uk=«Позначити й знищити» без попередньої рукопашної атаки.
 zh=无需先近身制服即可标记处决。
-ar=حدد ونفذ دون إسقاط مسبق.
 
 en=UNLIMITED GADGETS
 fr=GADGETS ILLIMITÉS
@@ -643,7 +598,6 @@ da=UBEGRÆNSEDE GADGETS
 ru=БЕСКОНЕЧНЫЕ ГАДЖЕТЫ
 uk=НЕСКІНЧЕННІ ГАДЖЕТИ
 zh=无限道具
-ar=أدوات لا نهائية
 
 en=Gadgets refill to full after you use one.
 fr=Les gadgets se rechargent entièrement après chaque utilisation.
@@ -657,7 +611,6 @@ da=Gadgets fyldes helt op, når du har brugt en.
 ru=Гаджеты пополняются до максимума после использования.
 uk=Після використання гаджети поповнюються до максимуму.
 zh=道具使用后自动补满。
-ar=تمتلئ الأدوات بالكامل بعد استخدام إحداها.
 
 en=UNDETECTABLE
 fr=INDÉTECTABLE
@@ -671,7 +624,6 @@ da=UOPDAGELIG
 ru=НЕЗАМЕТНОСТЬ
 uk=НЕПОМІТНІСТЬ
 zh=不被察觉
-ar=غير قابل للكشف
 
 en=Guards see nothing: not you, not bodies.
 fr=Les gardes ne voient rien : ni vous, ni les corps.
@@ -685,7 +637,6 @@ da=Vagter ser intet: hverken dig eller lig.
 ru=Охрана ничего не видит: ни вас, ни тел.
 uk=Охоронці нічого не бачать: ні вас, ні тіл.
 zh=守卫什么都看不见：看不见你，也看不见尸体。
-ar=لا يرى الحراس شيئا: لا أنت ولا الجثث.
 
 en=FREE UPGRADES
 fr=AMÉLIORATIONS GRATUITES
@@ -699,7 +650,6 @@ da=GRATIS OPGRADERINGER
 ru=БЕСПЛАТНЫЕ УЛУЧШЕНИЯ
 uk=БЕЗКОШТОВНІ ПОКРАЩЕННЯ
 zh=免费升级
-ar=ترقيات مجانية
 
 en=Upgrades cost no P.E.C. points.
 fr=Les améliorations ne coûtent aucun point P.E.C.
@@ -713,7 +663,6 @@ da=Opgraderinger koster ingen P.E.C.-point.
 ru=Улучшения не стоят очков P.E.C.
 uk=Покращення не коштують очок P.E.C.
 zh=升级不消耗 P.E.C. 点数。
-ar=الترقيات لا تكلف نقاط P.E.C.
 
 en=POINTS PER PRESS
 fr=POINTS PAR PRESSION
@@ -727,7 +676,6 @@ da=POINT PR. TRYK
 ru=ОЧКОВ ЗА НАЖАТИЕ
 uk=ОЧОК ЗА НАТИСКАННЯ
 zh=每次增加点数
-ar=النقاط لكل ضغطة
 
 en=P.E.C. points the add points key gives.
 fr=Points P.E.C. donnés par la touche d'ajout de points.
@@ -741,7 +689,6 @@ da=P.E.C.-point pr. tryk på pointtasten.
 ru=Сколько очков P.E.C. дает клавиша добавления очков.
 uk=Скільки очок P.E.C. дає клавіша додавання очок.
 zh=加点数键每次给予的 P.E.C. 点数。
-ar=نقاط P.E.C. التي يمنحها مفتاح إضافة النقاط.
 
 en=REFILL HEALTH
 fr=SANTÉ RECHARGÉE
@@ -755,7 +702,6 @@ da=FYLD HELBRED OP
 ru=ПОЛНОЕ ЗДОРОВЬЕ
 uk=ПОВНЕ ЗДОРОВ’Я
 zh=回满生命
-ar=استعادة الصحة
 
 en=In god mode, health stays full (no black-and-white screen).
 fr=En mode Dieu, la santé reste au maximum (pas d'écran noir et blanc).
@@ -769,7 +715,6 @@ da=I gudetilstand forbliver helbredet fuldt (ingen sort-hvid skærm).
 ru=В режиме бессмертия здоровье всегда полное (без черно-белого экрана).
 uk=У режимі безсмертя здоров’я завжди повне (без чорно-білого екрана).
 zh=无敌模式下生命值保持全满（不会出现黑白画面）。
-ar=في وضع الإله تبقى الصحة كاملة (بلا شاشة أبيض وأسود).
 
 en=BEEP ON TOGGLE
 fr=BIP AU CHANGEMENT
@@ -783,7 +728,6 @@ da=BIP VED SKIFT
 ru=СИГНАЛ ПРИ ПЕРЕКЛЮЧЕНИИ
 uk=СИГНАЛ ПЕРЕМИКАННЯ
 zh=切换提示音
-ar=صفير عند التبديل
 
 en=Plays a sound when a cheat turns on or off.
 fr=Joue un son quand une triche s'active ou se désactive.
@@ -797,4 +741,3 @@ da=Afspiller en lyd, når en snydekode slås til eller fra.
 ru=Звуковой сигнал при включении или выключении чита.
 uk=Звуковий сигнал, коли чит вмикається чи вимикається.
 zh=作弊开启或关闭时播放提示音。
-ar=يصدر صوتا عند تشغيل الغش أو إيقافه.
