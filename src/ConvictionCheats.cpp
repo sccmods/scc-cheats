@@ -1,4 +1,5 @@
-// ConvictionCheats - Ultimate ASI Loader plugin for Splinter Cell: Conviction (PC, Conviction_game.exe 1.04).
+// ConvictionCheats - Ultimate ASI Loader plugin for Splinter Cell: Conviction (PC, Conviction_game.exe:
+// retail 1.04 and the Ubisoft Connect 2015 build; any other build is left alone).
 //
 //   God key            god mode on / off: you can't die (the game's own godmode flag), health refilled
 //   Invisible key      invisible on / off: enemies can't perceive you (the game's own invisible flag)
@@ -22,7 +23,8 @@
 // Everything runs from the engine tick (UGameEngine vtable 0x10B7FEC +0x5C, chained if another plugin
 // wrapped it first), so the game thread does every write. A flag the plugin did not set (a level script
 // or the weapon's tuning set it) is never cleared by the plugin. Code patches are restored when off.
-// Addresses and offsets: notes\cheats.md.
+// Addresses and offsets: notes\cheats.md (retail 1.04 addresses above; the Ubisoft Connect ones are in
+// the tables below).
 //
 // Pose diagnostics ([Diagnostics] Pose=1, off by default: it probes ~2,200 fields per tick): while invisible, the log records every change of the player's
 // state objects (class names from RTTI), the weapon / stance bit fields (pawn +0xA3C / +0xA40 / +0xA44,
@@ -63,14 +65,15 @@ using scc::WriteCodeAtomic;
 namespace {
 
 // ---------------------------------------------------------------------------------------------
-// Game addresses (Conviction_game.exe, image base 0x400000, no ASLR)
+// Game addresses (Conviction_game.exe, image base 0x400000, no ASLR): scc::VA(retail 1.04, Ubisoft
+// Connect 2015), 0 on any other build (Install refuses it).
 // ---------------------------------------------------------------------------------------------
-constexpr DWORD VT_GameEngine = 0x010B7FEC;
+const DWORD VT_GameEngine = scc::VA(0x010B7FEC, 0x010B8044);
 constexpr DWORD SLOT_Tick = 0x5C;                // void __thiscall(engine, float dt), ret 4
-constexpr DWORD FN_Tick = 0x0079F0D9;
+const DWORD FN_Tick = scc::VA(0x0079F0D9, 0x0079F601);
 constexpr DWORD SLOT_LocalController = 0x128;    // APlayerController* __thiscall(engine)
-constexpr DWORD FN_LocalController = 0x00796F8A;
-constexpr DWORD G_NetSession = 0x0142DFC4;       // != 0: networked lockstep session
+const DWORD FN_LocalController = scc::VA(0x00796F8A, 0x00797210);
+const DWORD G_NetSession = scc::VA(0x0142DFC4, 0x0142F084);  // != 0: networked lockstep session
 
 constexpr DWORD PC_Pawn = 0x388;                 // controller -> pawn
 constexpr DWORD PC_Fire = 0x60C;                 // controller byte: fire input (UMovementState / 0x6EB8BA)
@@ -98,34 +101,41 @@ constexpr DWORD WPN_Owner = 0x7C;
 constexpr DWORD WPN_Flags854 = 0x854, BIT_Unlimited = 0x40;  // m_bUnlimitedAmmo (0x53CEBF)
 constexpr DWORD WPN_Flags85C = 0x85C, BIT_NoMagUse = 0x200;  // fire path skips the magazine dec (0x53F944)
 
-constexpr DWORD VT_MarkManager = 0x010A9A9C;
+const DWORD VT_MarkManager = scc::VA(0x010A9A9C, 0x010A9AF4);
 constexpr DWORD MM_Flags = 0xC0, BIT_ExecNoTokens = 0x20;    // CanExecute 0x77422A
 
 // AGI_PortableEMP: +0x7EC bit 1 malfunction (story), bit 2 on; +0x800 charges; +0x82C / +0x830 energy / max.
 constexpr DWORD EMP_State = 0x7EC, EMP_Charges = 0x800, EMP_Energy = 0x82C, EMP_EnergyMax = 0x830;
-constexpr DWORD FN_EmpSetActive = 0x00544EDC;    // void __thiscall(item, bool on), ret 4
-constexpr DWORD FN_RefillGadgets = 0x005A949F;   // void __thiscall(inventory): the weapon stash refill
-constexpr DWORD FN_GetProfile = 0x0051895F;      // profile* __thiscall(controller)
+const DWORD FN_EmpSetActive = scc::VA(0x00544EDC, 0x005456DC);   // void __thiscall(item, bool on), ret 4
+const DWORD FN_RefillGadgets = scc::VA(0x005A949F, 0x005A96BC);  // void __thiscall(inventory): the weapon stash refill
+const DWORD FN_GetProfile = scc::VA(0x0051895F, 0x0051902C);     // profile* __thiscall(controller)
 constexpr DWORD PROF_Points = 0x5C, PROF_Earned = 0x60;
 
+// hex: the retail 1.04 bytes; ubiHex: the Ubisoft Connect bytes where they differ (a call's rel32),
+// null = the same bytes.
 struct Sig {
     DWORD va;
     const char* hex;
     const char* what;
+    const char* ubiHex;
 };
+const char* SigHex(const Sig& s) {
+    return scc::GameBuild() == scc::BUILD_UBI2015 && s.ubiHex ? s.ubiHex : s.hex;
+}
 const Sig kSigs[] = {
     {FN_LocalController, "8B 81 9C 01 00 00 56 33 F6 3B C6 75", "GetLocalController"},
     {FN_Tick, "55 8D 6C 24 8C 81 EC 0C 01 00 00 53 56 57 33 FF", "UGameEngine::Tick"},
     // SetGodmode execute: [target+0x698] bit 0 = job flag
-    {0x004D60AF, "83 79 38 00 74 12 8B 41 38 8B 51 3C 05 98 06 00 00 33 10 83 E2 01", "SEQ SetGodmode"},
+    {scc::VA(0x004D60AF, 0x004D6469), "83 79 38 00 74 12 8B 41 38 8B 51 3C 05 98 06 00 00 33 10 83 E2 01", "SEQ SetGodmode"},
     // SetInvisible execute: [target+0x3D4] bit 0x40000 = job flag
-    {0x004D61C9, "83 79 38 00 74 18 8B 41 38 8B 51 3C C1 E2 12 05 D4 03 00 00 33 10 81 E2 00 00 04 00", "SEQ SetInvisible"},
+    {scc::VA(0x004D61C9, 0x004D6583), "83 79 38 00 74 18 8B 41 38 8B 51 3C C1 E2 12 05 D4 03 00 00 33 10 81 E2 00 00 04 00", "SEQ SetInvisible"},
     // IsGodMode: +0x680 & 0x4000000 || +0x698 & 1
-    {0x004AA5F6, "33 C0 40 F7 81 80 06 00 00 00 00 00 04 75 0A 84 81 98 06 00 00", "IsGodMode"},
+    {scc::VA(0x004AA5F6, 0x004AA9EC), "33 C0 40 F7 81 80 06 00 00 00 00 00 04 75 0A 84 81 98 06 00 00", "IsGodMode"},
     // IsInvisible: +0x3D4 & 0x40000
-    {0x004AA63F, "F7 81 D4 03 00 00 00 00 04 00", "IsInvisible"},
-    // health: a lethal hit on a godmode player pawn leaves health at 1
-    {0x004CFF62, "57 8B 7E 5C 8B CF E8 89 A6 FD FF 85 C0 74 0E F7 47 64 00 00 10 00", "health: godmode test"},
+    {scc::VA(0x004AA63F, 0x004AAA35), "F7 81 D4 03 00 00 00 00 04 00", "IsInvisible"},
+    // health: a lethal hit on a godmode player pawn leaves health at 1 (call IsGodMode)
+    {scc::VA(0x004CFF62, 0x004D0351), "57 8B 7E 5C 8B CF E8 89 A6 FD FF 85 C0 74 0E F7 47 64 00 00 10 00", "health: godmode test",
+     "57 8B 7E 5C 8B CF E8 90 A6 FD FF 85 C0 74 0E F7 47 64 00 00 10 00"},
 };
 
 // Optional features: each needs all of its signatures.
@@ -135,20 +145,22 @@ struct FeatSig {
     Sig s;
 };
 const FeatSig kFeatSigs[] = {
-    {F_Ammo, {0x0053F944, "66 F7 83 5C 08 00 00 00 02 75 06 FF 8B 2C 08 00 00", "fire: +0x85C & 0x200 skips magazine dec"}},
-    {F_Ammo, {0x0053CEBF, "F6 81 54 08 00 00 40 75 19 8B 81 30 01 00 00", "IsUnlimited: +0x854 & 0x40"}},
-    {F_Execute, {0x0077422A, "F6 81 C0 00 00 00 20 75 07 33 C0 39 41 5C 7E 03 33 C0 40 C3", "CanExecute: +0xC0 & 0x20 || tokens"}},
-    {F_Execute, {0x00774587, "8B 41 5C 48 85 C0 7F 02 33 C0 89 41 5C C3", "token -1 clamped at 0"}},
+    {F_Ammo, {scc::VA(0x0053F944, 0x00540053), "66 F7 83 5C 08 00 00 00 02 75 06 FF 8B 2C 08 00 00", "fire: +0x85C & 0x200 skips magazine dec"}},
+    {F_Ammo, {scc::VA(0x0053CEBF, 0x0053D5EE), "F6 81 54 08 00 00 40 75 19 8B 81 30 01 00 00", "IsUnlimited: +0x854 & 0x40"}},
+    {F_Execute, {scc::VA(0x0077422A, 0x0077457E), "F6 81 C0 00 00 00 20 75 07 33 C0 39 41 5C 7E 03 33 C0 40 C3", "CanExecute: +0xC0 & 0x20 || tokens"}},
+    {F_Execute, {scc::VA(0x00774587, 0x007748DB), "8B 41 5C 48 85 C0 7F 02 33 C0 89 41 5C C3", "token -1 clamped at 0"}},
     {F_Gadgets, {FN_RefillGadgets, "55 8B EC 83 EC 24 53 56 57 33 DB 53 53 53 8B F1 53 6A 2E 89 75 F4", "Inventory RefillGadgets"}},
-    {F_Gadgets, {0x005A926D, "8B 51 38 56 33 F6 85 D2 57 7E 1E 8B 49 34 8B C1", "Inventory FindStack: +0x34 / +0x38"}},
+    {F_Gadgets, {scc::VA(0x005A926D, 0x005A948A), "8B 51 38 56 33 F6 85 D2 57 7E 1E 8B 49 34 8B C1", "Inventory FindStack: +0x34 / +0x38"}},
     {F_Emp, {FN_EmpSetActive, "55 8B EC 83 EC 0C 80 7D 08 00 53 56 57 8B D9 74 19 F3 0F 10 83 2C 08 00 00 0F 2E 83", "PortableEMP SetActive"}},
-    {F_Emp, {0x00761055, "56 8B F1 8B 8E 20 01 00 00 8B 81 EC 07 00 00 A8 01 74 0D A8 02 75 09", "UsePortableEMP begin: +0x7EC bits"}},
-    {F_Emp, {0x005A926D, "8B 51 38 56 33 F6 85 D2 57 7E 1E 8B 49 34 8B C1", "Inventory FindStack: +0x34 / +0x38"}},
-    {F_Points, {FN_GetProfile, "53 56 57 8B D9 E8 FA A2 27 00 8B F8 8B CF", "GetProfile(controller)"}},
-    {F_Points, {0x004ED331, "8B 45 F0 01 43 60 01 43 5C", "challenge reward: +0x60 / +0x5C"}},
-    {F_FreeUpgrades, {0x0077B954, "F6 86 88 00 00 00 01 5F 5B 75 06 8B 46 74 29 45 5C", "upgrade buy: points -= price"}},
-    {F_Undetectable, {0x00697424, "8B 87 EC 00 00 00 83 65 60 00 85 C0 89 45 50 0F 8E C6 08 00 00", "vision: target loop"}},
-    {F_Undetectable, {0x006BA9E5, "8D BB 98 0A 00 00 F6 07 06 75 65 8B 46 74", "perception: first detection"}},
+    {F_Emp, {scc::VA(0x00761055, 0x0076139D), "56 8B F1 8B 8E 20 01 00 00 8B 81 EC 07 00 00 A8 01 74 0D A8 02 75 09", "UsePortableEMP begin: +0x7EC bits"}},
+    {F_Emp, {scc::VA(0x005A926D, 0x005A948A), "8B 51 38 56 33 F6 85 D2 57 7E 1E 8B 49 34 8B C1", "Inventory FindStack: +0x34 / +0x38"}},
+    // GetProfile: call GetEngine
+    {F_Points, {FN_GetProfile, "53 56 57 8B D9 E8 FA A2 27 00 8B F8 8B CF", "GetProfile(controller)",
+                "53 56 57 8B D9 E8 96 9E 27 00 8B F8 8B CF"}},
+    {F_Points, {scc::VA(0x004ED331, 0x004ED710), "8B 45 F0 01 43 60 01 43 5C", "challenge reward: +0x60 / +0x5C"}},
+    {F_FreeUpgrades, {scc::VA(0x0077B954, 0x0077BDDE), "F6 86 88 00 00 00 01 5F 5B 75 06 8B 46 74 29 45 5C", "upgrade buy: points -= price"}},
+    {F_Undetectable, {scc::VA(0x00697424, 0x006976BE), "8B 87 EC 00 00 00 83 65 60 00 85 C0 89 45 50 0F 8E C6 08 00 00", "vision: target loop"}},
+    {F_Undetectable, {scc::VA(0x006BA9E5, 0x006BAE85), "8D BB 98 0A 00 00 F6 07 06 75 65 8B 46 74", "perception: first detection"}},
 };
 bool g_feat[F_Count];
 
@@ -164,10 +176,29 @@ struct CodePatch {
     bool on;
     bool bad;  // bytes were neither ours nor vanilla: left alone
 };
-CodePatch g_patchVision = {0x00697433, 6, {0x0F, 0x8E, 0xC6, 0x08, 0x00, 0x00}, {0xE9, 0xC7, 0x08, 0x00, 0x00, 0x90},
-                           "vision loop (jng -> jmp 0x697CFF)", false, false};
-CodePatch g_patchDetect = {0x006BA9EE, 2, {0x75, 0x65}, {0xEB, 0x65}, "first detection (jne -> jmp)", false, false};
-CodePatch g_patchPrice = {0x0077B95D, 2, {0x75, 0x06}, {0xEB, 0x06}, "upgrade price (jne -> jmp)", false, false};
+// The bytes are the same on both builds (the vision jng / jmp both land at the loop end: retail
+// 0x697CFF, Ubisoft Connect 0x697F99).
+CodePatch g_patchVision = {scc::VA(0x00697433, 0x006976CD), 6, {0x0F, 0x8E, 0xC6, 0x08, 0x00, 0x00},
+                           {0xE9, 0xC7, 0x08, 0x00, 0x00, 0x90}, "vision loop (jng -> jmp to the loop end)", false, false};
+CodePatch g_patchDetect = {scc::VA(0x006BA9EE, 0x006BAE8E), 2, {0x75, 0x65}, {0xEB, 0x65}, "first detection (jne -> jmp)",
+                           false, false};
+CodePatch g_patchPrice = {scc::VA(0x0077B95D, 0x0077BDE7), 2, {0x75, 0x06}, {0xEB, 0x06}, "upgrade price (jne -> jmp)",
+                          false, false};
+
+// scc::InstallLevelGen() only knows the retail site. Same hook on either build: LoadMap's call
+// 0x7A186A -> 0x795364 (retail) / 0x7A1D92 -> 0x7955A6 (Ubisoft Connect), same shared counter and stub.
+bool InstallLevelGenAnyBuild() {
+    if (scc::GameBuild() == scc::BUILD_RETAIL) return scc::InstallLevelGen();
+    DWORD site = scc::VA(0x007A186A, 0x007A1D92), orig = scc::VA(0x00795364, 0x007955A6);
+    scc::LevelShared* s = scc::LevelBlock();
+    if (!s || !site) return false;
+    if (s->hooked) return true;
+    scc::PatchLock lock;
+    if (s->hooked) return true;
+    int r = scc::ChainCall5(site, orig, reinterpret_cast<void*>(&scc::LevelLoadStub), &scc::g_levelNext);
+    if (r > 0) s->hooked = 1;
+    return r > 0;
+}
 
 bool Same(DWORD va, const BYTE* b, size_t n) {
     __try {
@@ -840,9 +871,12 @@ void __fastcall Hook_Tick(BYTE* eng, void* edx, float dt) {
 // Install
 // ---------------------------------------------------------------------------------------------
 bool Install() {
+    int build = scc::GameBuild();
+    Log("Game build: %s", scc::BuildName(build));
+    if (build == scc::BUILD_UNKNOWN) return false;
     bool ok = true;
     for (const Sig& s : kSigs)
-        if (!CheckBytes(s.va, s.hex)) {
+        if (!CheckBytes(s.va, SigHex(s))) {
             Log("Signature mismatch at %08lX (%s)", s.va, s.what);
             ok = false;
         }
@@ -866,7 +900,7 @@ bool Install() {
                                                    "points", "free upgrades", "undetectable"};
     for (int f = 0; f < F_Count; ++f) g_feat[f] = true;
     for (const FeatSig& fs : kFeatSigs)
-        if (!CheckBytes(fs.s.va, fs.s.hex)) {
+        if (!CheckBytes(fs.s.va, SigHex(fs.s))) {
             Log("Signature mismatch at %08lX (%s): %s disabled", fs.s.va, fs.s.what, kFeatName[fs.f]);
             g_feat[fs.f] = false;
         }
@@ -918,7 +952,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         Log("Unsupported game build; nothing was changed");
         return TRUE;
     }
-    scc::InstallLevelGen();
+    if (!InstallLevelGenAnyBuild()) Log("Map load counter not hooked; a new map is only seen as a new pawn");
     Log("Hooks installed");
     return TRUE;
 }
