@@ -11,6 +11,8 @@
 //   FreeUpgrades       buying upgrades costs no P.E.C. points (one code patch)
 //   PortableEMP key    fires the carried portable EMP
 //   AddPoints key      adds P.E.C. points to the profile
+//   UnlockAll          unlocks every P.E.C. item of the profile except weapon upgrades (Ubisoft Connect)
+//   CompleteChallenges completes every P.E.C. challenge of the profile, with its points (Ubisoft Connect)
 //
 // God / Invisible use the level scripts' flags (SEQ jobs SetGodmode / SetInvisible):
 //   * godmode   EPawn +0x698 bit 0x1. Job SetGodmode execute 0x4D60AF writes it; IsGodMode 0x4AA5F6
@@ -111,6 +113,44 @@ const DWORD FN_RefillGadgets = scc::VA(0x005A949F, 0x005A96BC);  // void __thisc
 const DWORD FN_GetProfile = scc::VA(0x0051895F, 0x0051902C);     // profile* __thiscall(controller)
 constexpr DWORD PROF_Points = 0x5C, PROF_Earned = 0x60;
 
+// Unlock all / complete challenges: mapped on the Ubisoft Connect exe only (0 on retail 1.04).
+// Profile: UEChallengeProfile / UEChallengeProfileExternal; +0x44 P.E.C. inventory (vtable +0x5C,
+// 0x43163F), +0x4C / +0x50 its challenge and achievement objects (data / count, serialised by
+// 0x4ED250), +0x5C / +0x60 points.
+const DWORD VT_ChProfile = scc::VA(0, 0x00F5FC84);
+const DWORD VT_ChProfileExt = scc::VA(0, 0x00F5FD3C);
+const DWORD VT_PecInventory = scc::VA(0, 0x00F623BC);
+constexpr DWORD PROF_Inventory = 0x44, PROF_Challenges = 0x4C, PROF_NumChallenges = 0x50;
+// Challenge (UEChallengeBase 0xF4D92C and its subclasses): +0x30 byte level, +0x34 byte stages (0 or
+// 2), +0x35 byte id, +0x40 / +0x44 / +0x48 progress thresholds, +0x4C / +0x50 / +0x54 rewards, +0x58
+// progress (the only saved field). Vtable +0x154 level from progress (0x4CD5F7), +0x158 state
+// (0x4CD613), +0x168 recompute level / state from progress (0x4CD755, the load does the same), +0x184
+// returns 1 on achievements (0 = challenge), +0x194 returns 1 on challenges.
+constexpr DWORD CH_Level = 0x30, CH_Stages = 0x34, CH_Id = 0x35, CH_Thr = 0x40, CH_Reward = 0x4C, CH_Progress = 0x58;
+constexpr DWORD SLOT_ChLevel = 0x154, SLOT_ChState = 0x158, SLOT_ChRecompute = 0x168, SLOT_ChIsAchievement = 0x184,
+                SLOT_ChIsChallenge = 0x194;
+const DWORD FN_ChLevel = scc::VA(0, 0x004CD5F7);
+const DWORD FN_ChState = scc::VA(0, 0x004CD613);
+const DWORD FN_ChRecompute = scc::VA(0, 0x004CD755);
+const DWORD FN_Return0 = scc::VA(0, 0x004C8B61);  // xor eax,eax / ret
+const DWORD FN_Return1 = scc::VA(0, 0x0060EF39);  // xor eax,eax / inc eax / ret
+
+// P.E.C. inventory record lists: data / count offsets, record size, flags offset (bit 0 = unlocked;
+// the game's setters, inventory vtable +0x5C..+0x74, set it). The weapon-upgrade list (+0x98 / +0x9C,
+// 0x14-byte records, setter vtable +0x70 0x4F1888, lock query +0x88) is left alone.
+struct PecList {
+    DWORD data, count, size, flags;
+    const char* what;
+};
+const PecList kPecLists[] = {
+    {0x68, 0x6C, 0x1C, 0x0C, "uniforms"},                     // setter +0x5C 0x4F16A5, query +0x78
+    {0x58, 0x5C, 0x14, 0x08, "weapons"},                      // setter +0x60 0x4F16EF, query +0x7C
+    {0x78, 0x7C, 0x10, 0x04, "gadgets and items"},            // setter +0x64 0x4F1739, query +0x80
+    {0xA8, 0xAC, 0x18, 0x08, "uniform variants"},             // setter +0x68 0x4F1783, query +0x8C
+    {0xB8, 0xBC, 0x18, 0x08, "uniform accessories"},          // setter +0x74 0x4F17DA, query +0x90
+    {0x88, 0x8C, 0x14, 0x08, "gadget and uniform upgrades"},  // setter +0x6C 0x4F1831, query +0x84
+};
+
 // hex: the retail 1.04 bytes; ubiHex: the Ubisoft Connect bytes where they differ (a call's rel32),
 // null = the same bytes.
 struct Sig {
@@ -139,7 +179,7 @@ const Sig kSigs[] = {
 };
 
 // Optional features: each needs all of its signatures.
-enum Feat { F_Ammo, F_Execute, F_Gadgets, F_Emp, F_Points, F_FreeUpgrades, F_Undetectable, F_Count };
+enum Feat { F_Ammo, F_Execute, F_Gadgets, F_Emp, F_Points, F_FreeUpgrades, F_Undetectable, F_Unlock, F_Challenges, F_Count };
 struct FeatSig {
     Feat f;
     Sig s;
@@ -161,6 +201,38 @@ const FeatSig kFeatSigs[] = {
     {F_FreeUpgrades, {scc::VA(0x0077B954, 0x0077BDDE), "F6 86 88 00 00 00 01 5F 5B 75 06 8B 46 74 29 45 5C", "upgrade buy: points -= price"}},
     {F_Undetectable, {scc::VA(0x00697424, 0x006976BE), "8B 87 EC 00 00 00 83 65 60 00 85 C0 89 45 50 0F 8E C6 08 00 00", "vision: target loop"}},
     {F_Undetectable, {scc::VA(0x006BA9E5, 0x006BAE85), "8D BB 98 0A 00 00 F6 07 06 75 65 8B 46 74", "perception: first detection"}},
+    // Unlock all: GetProfile, profile +0x44 inventory, the six record finders (offsets, record size)
+    // and the setters' flag writes. Ubisoft Connect only.
+    {F_Unlock, {FN_GetProfile, "53 56 57 8B D9 E8 FA A2 27 00 8B F8 8B CF", "GetProfile(controller)",
+                "53 56 57 8B D9 E8 96 9E 27 00 8B F8 8B CF"}},
+    {F_Unlock, {scc::VA(0, 0x0043163F), "8B 41 44 C3", "profile +0x44: P.E.C. inventory"}},
+    {F_Unlock, {scc::VA(0, 0x004F027B), "8B 51 6C 56 33 C0 85 D2 57 7E 16 8B 49 68 8B F1 0F B6 3E 3B 7C 24 0C 74 0F 40 83 C6 1C", "find uniform: +0x68 / +0x6C, 0x1C"}},
+    {F_Unlock, {scc::VA(0, 0x004F02AA), "8B 51 5C 56 33 C0 85 D2 57 7E 16 8B 49 58 8B F1 0F B6 3E 3B 7C 24 0C 74 0F 40 83 C6 14", "find weapon: +0x58 / +0x5C, 0x14"}},
+    {F_Unlock, {scc::VA(0, 0x004F02D9), "8B 51 7C 56 33 C0 85 D2 57 7E 16 8B 49 78 8B F1 0F B6 3E 3B 7C 24 0C 74 0F 40 83 C6 10", "find item: +0x78 / +0x7C, 0x10"}},
+    {F_Unlock, {scc::VA(0, 0x004F0308), "56 8B B1 AC 00 00 00 33 C0 85 F6 57 7E 23 8B 89 A8 00 00 00 8B D1 0F B6 7A 01", "find: +0xA8 / +0xAC"}},
+    {F_Unlock, {scc::VA(0, 0x004F0332), "83 C2 18", "find: +0xA8 records 0x18"}},
+    {F_Unlock, {scc::VA(0, 0x004F0347), "56 8B B1 BC 00 00 00 33 C0 85 F6 57 7E 23 8B 89 B8 00 00 00 8B D1 0F B6 7A 01", "find: +0xB8 / +0xBC"}},
+    {F_Unlock, {scc::VA(0, 0x004F0371), "83 C2 18", "find: +0xB8 records 0x18"}},
+    {F_Unlock, {scc::VA(0, 0x004F0386), "56 8B B1 8C 00 00 00 33 C0 85 F6 57 7E 23 8B 89 88 00 00 00 8B D1 0F B6 7A 01", "find upgrade: +0x88 / +0x8C"}},
+    {F_Unlock, {scc::VA(0, 0x004F03B0), "83 C2 14", "find upgrade: +0x88 records 0x14"}},
+    {F_Unlock, {scc::VA(0, 0x004F16BF), "83 C0 0C 83 08 01", "unlock uniform: flags +0x0C |= 1"}},
+    {F_Unlock, {scc::VA(0, 0x004F1709), "83 C0 08 83 08 01", "unlock weapon: flags +0x08 |= 1"}},
+    {F_Unlock, {scc::VA(0, 0x004F1753), "83 C0 04 83 08 01", "unlock item: flags +0x04 |= 1"}},
+    {F_Unlock, {scc::VA(0, 0x004F17A8), "83 C0 08 FF 75 08 83 08 01", "unlock +0xA8: flags +0x08 |= 1"}},
+    {F_Unlock, {scc::VA(0, 0x004F17FF), "83 C0 08 FF 75 08 83 08 01", "unlock +0xB8: flags +0x08 |= 1"}},
+    {F_Unlock, {scc::VA(0, 0x004F1856), "83 C0 08 FF 75 08 83 08 01", "unlock upgrade: flags +0x08 |= 1"}},
+    // Complete challenges: GetProfile, the challenge level / state / recompute / reward code and the
+    // definition copy (thresholds +0x40..+0x48, rewards +0x4C..+0x54), the points reward site.
+    {F_Challenges, {FN_GetProfile, "53 56 57 8B D9 E8 FA A2 27 00 8B F8 8B CF", "GetProfile(controller)",
+                    "53 56 57 8B D9 E8 96 9E 27 00 8B F8 8B CF"}},
+    {F_Challenges, {FN_ChLevel, "32 C0 56 8B 74 24 08 0F B6 D0 3B 74 91 40 7C 08 FE C0 3C 03 72 ED B0 03 5E C2", "challenge level from progress"}},
+    {F_Challenges, {FN_ChState, "8A 54 24 08 80 FA 03 56 74 55", "challenge state"}},
+    {F_Challenges, {FN_ChRecompute, "56 8B F1 FF 76 58 8B 06 FF 90 54 01 00 00 8B 16 8B CE 88 46 30 50 FF 76", "challenge recompute from +0x58"}},
+    {F_Challenges, {scc::VA(0, 0x004CD7BF), "8B 51 2C 8B 44 24 04 C1 EA 02 33 10 83 E2 01 31 10 F6 41 2C 04 74 2E 8A 51 33 80 FA 01 53 75 10 8A 59 30 84 DB 76 09 0F B6 D3 8B 54 91 48", "challenge reward"}},
+    {F_Challenges, {scc::VA(0, 0x004CD6E4), "8B 44 24 10 8B 08 89 4E 40 8B 48 04 89 4E 44 8B 48 18 89 4E 48 8B 48 08 89 4E 4C 8B 48 0C 89 4E 50 8B 48 10 89 4E 54", "challenge definition: thresholds, rewards"}},
+    {F_Challenges, {scc::VA(0x004ED331, 0x004ED710), "8B 45 F0 01 43 60 01 43 5C", "challenge reward: +0x60 / +0x5C"}},
+    {F_Challenges, {FN_Return0, "33 C0 C3", "return 0"}},
+    {F_Challenges, {FN_Return1, "33 C0 40 C3", "return 1"}},
 };
 bool g_feat[F_Count];
 
@@ -246,6 +318,8 @@ struct Config {
     int modifier = 0;
     bool tog[T_Count] = {};  // [Cheats] values
     int addPoints = 1000;
+    bool unlockAll = false;
+    bool completeChallenges = false;
     bool refillHealth = true;
     bool beep = true;
     bool log = true;
@@ -269,6 +343,8 @@ void LoadConfig() {
     g_cfg.modifier = key("Modifier", "None");
     int pts = GetPrivateProfileIntA("Cheats", "AddPointsAmount", 1000, ini);
     g_cfg.addPoints = pts < 1 ? 1 : pts > 100000 ? 100000 : pts;
+    g_cfg.unlockAll = GetPrivateProfileIntA("Cheats", "UnlockAll", 0, ini) != 0;
+    g_cfg.completeChallenges = GetPrivateProfileIntA("Cheats", "CompleteChallenges", 0, ini) != 0;
     g_cfg.refillHealth = GetPrivateProfileIntA("Cheats", "RefillHealth", 1, ini) != 0;
     g_cfg.beep = GetPrivateProfileIntA("Cheats", "Beep", 1, ini) != 0;
     g_cfg.log = GetPrivateProfileIntA("Cheats", "Log", 1, ini) != 0;
@@ -651,6 +727,145 @@ void AddPoints(BYTE* pc) {
     Beep2(true);
 }
 
+// ---------------------------------------------------------------------------------------------
+// Unlock all / complete challenges: edits of the local profile (the one AddPoints uses). The game
+// writes them to its save the next time it saves the profile. Switching them off undoes nothing.
+// ---------------------------------------------------------------------------------------------
+DWORD g_profLast = 0;        // GetTickCount of the last pass (one every 2 s)
+DWORD g_profWarned = 0;      // vtable of a profile / inventory that was not the expected one (logged once)
+BYTE* g_paidProf = nullptr;  // challenges paid for on this profile in this run
+BYTE* g_paid[512];
+int g_nPaid = 0;
+
+inline int& I32(BYTE* p, DWORD off) { return *reinterpret_cast<int*>(p + off); }
+
+void UnlockAll(BYTE* prof) {
+    BYTE* inv = PTR(prof, PROF_Inventory);
+    if (!LooksLikeObject(inv) || U32(inv, 0) != VT_PecInventory) {
+        DWORD vt = LooksLikeObject(inv) ? U32(inv, 0) : 0;
+        if (g_profWarned != vt + 1) Log("Unlock all: P.E.C. inventory %p (vtable %08lX) not the expected one; nothing changed", inv, vt);
+        g_profWarned = vt + 1;
+        return;
+    }
+    for (const PecList& l : kPecLists) {
+        BYTE* data = PTR(inv, l.data);
+        int n = I32(inv, l.count);
+        if (!data || n <= 0 || n > 4096) continue;
+        int changed = 0;
+        for (int i = 0; i < n; ++i) {
+            BYTE* r = data + i * l.size;
+            if (U32(r, l.flags) & 1) continue;
+            U32(r, l.flags) |= 1;
+            ++changed;
+            Log("Unlock all: %s record %d (key %02X %02X) unlocked", l.what, i, r[0], r[1]);
+        }
+        if (changed) Log("Unlock all: %d of %d %s unlocked", changed, n, l.what);
+    }
+}
+
+// Level reached at progress p, as the challenge's vtable +0x154 (0x4CD5F7) computes it: 3 = done.
+int ChLevel(const int* thr, int p) {
+    for (int l = 0; l < 3; ++l)
+        if (p < thr[l]) return l;
+    return 3;
+}
+
+bool Paid(BYTE* c) {
+    for (int i = 0; i < g_nPaid; ++i)
+        if (g_paid[i] == c) return true;
+    return false;
+}
+
+void CompleteChallenges(BYTE* prof) {
+    if (prof != g_paidProf) {
+        g_paidProf = prof;
+        g_nPaid = 0;
+    }
+    BYTE** arr = reinterpret_cast<BYTE**>(PTR(prof, PROF_Challenges));
+    int n = I32(prof, PROF_NumChallenges);
+    if (!arr || n <= 0 || n > 1024) return;
+    int done = 0, points = 0;
+    for (int i = 0; i < n; ++i) {
+        BYTE* c = arr[i];
+        if (!LooksLikeObject(c)) continue;
+        const DWORD* vt = reinterpret_cast<const DWORD*>(U32(c, 0));
+        // Only the base challenge code (every UEChallenge* class keeps these slots); achievements and
+        // anything else are left alone.
+        if (vt[SLOT_ChLevel / 4] != FN_ChLevel || vt[SLOT_ChState / 4] != FN_ChState ||
+            vt[SLOT_ChRecompute / 4] != FN_ChRecompute || vt[SLOT_ChIsAchievement / 4] != FN_Return0 ||
+            vt[SLOT_ChIsChallenge / 4] != FN_Return1)
+            continue;
+        int thr[3] = {I32(c, CH_Thr), I32(c, CH_Thr + 4), I32(c, CH_Thr + 8)};
+        int prog = I32(c, CH_Progress);
+        int top = 0;
+        for (int t : thr)
+            if (t > top) top = t;
+        if (top <= 0 || top > 100000000) continue;
+        int level = ChLevel(thr, prog);
+        if (level >= 3) continue;
+        // Points as the game pays them (0x4CD7BF) when each threshold is reached in turn: a new level
+        // 1 or 2 pays reward [level - 1], completing pays reward [stages] (stages 0 or 2).
+        int stages = c[CH_Stages] <= 2 ? c[CH_Stages] : 0;
+        int pay = 0, cur = level;
+        for (int k = 0; k < 3; ++k) {
+            if (thr[k] <= prog) continue;
+            int l = ChLevel(thr, thr[k]);
+            if (l <= cur) continue;
+            int r = l >= 3 ? I32(c, CH_Reward + 4 * stages) : I32(c, CH_Reward + 4 * (l - 1));
+            if (r > 0 && r <= 1000000) pay += r;
+            cur = l;
+        }
+        I32(c, CH_Progress) = top;
+        reinterpret_cast<VoidFn>(vt[SLOT_ChRecompute / 4])(c, nullptr);
+        ++done;
+        // Paid once per challenge object in a run, so a challenge the game resets is completed again
+        // without paying twice.
+        bool again = Paid(c);
+        int pts = I32(prof, PROF_Points);
+        if (again || pts < 0 || pts > 99999999 - pay) pay = 0;
+        if (pay) {
+            I32(prof, PROF_Points) += pay;
+            I32(prof, PROF_Earned) += pay;
+            points += pay;
+        }
+        if (!again && g_nPaid < (int)(sizeof(g_paid) / sizeof(g_paid[0]))) g_paid[g_nPaid++] = c;
+        const char* cls = ClassName(c);
+        Log("Challenge %u (%s) completed: progress %d -> %d, level %d -> %d, +%d P.E.C. points%s", c[CH_Id],
+            cls ? cls : "?", prog, top, level, (int)c[CH_Level], pay, again ? " (paid before in this run)" : "");
+    }
+    if (done)
+        Log("Complete challenges: %d challenge(s) completed, +%d P.E.C. points (now %d)", done, points,
+            I32(prof, PROF_Points));
+}
+
+void ProfileCheats(BYTE* pc) {
+    DWORD now = GetTickCount();
+    if (g_profLast && now - g_profLast < 2000) return;
+    g_profLast = now;
+    BYTE* prof = reinterpret_cast<PtrFn>(FN_GetProfile)(pc, nullptr);
+    if (!prof) return;
+    DWORD vt = U32(prof, 0);
+    if (vt != VT_ChProfile && vt != VT_ChProfileExt) {
+        if (g_profWarned != vt) Log("Profile %p has vtable %08lX, not a challenge profile; nothing changed", prof, vt);
+        g_profWarned = vt;
+        return;
+    }
+    if (g_cfg.unlockAll && g_feat[F_Unlock]) {
+        __try {
+            UnlockAll(prof);
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            Log("Unlock all faulted");
+        }
+    }
+    if (g_cfg.completeChallenges && g_feat[F_Challenges]) {
+        __try {
+            CompleteChallenges(prof);
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            Log("Complete challenges faulted");
+        }
+    }
+}
+
 // The player pawn changed within a level: clear the bits this plugin set on the old pawn and on the
 // guns it carried, if they are still those objects.
 void ForgetPawn() {
@@ -703,6 +918,14 @@ void Apply(BYTE* eng) {
         if (pawn && !(U32(pawn, ACTOR_Flags64) & 0x100000)) pawn = nullptr;  // not a player pawn
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         pawn = nullptr;
+    }
+    // Profile edits need only the controller (they also run in the menus).
+    if (allowed && pc && ((g_cfg.unlockAll && g_feat[F_Unlock]) || (g_cfg.completeChallenges && g_feat[F_Challenges]))) {
+        __try {
+            ProfileCheats(pc);
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            Log("Profile cheats faulted");
+        }
     }
     if (!pawn) {
         // No pawn for now (cutscene, menu, loading): keep the state; the same pawn may come back.
@@ -896,11 +1119,14 @@ bool Install() {
     }
     if (!ok) return false;
 
-    static const char* const kFeatName[F_Count] = {"ammo", "execute", "gadgets", "portable EMP key",
-                                                   "points", "free upgrades", "undetectable"};
+    static const char* const kFeatName[F_Count] = {"ammo", "execute", "gadgets", "portable EMP key", "points",
+                                                   "free upgrades", "undetectable", "unlock all", "complete challenges"};
     for (int f = 0; f < F_Count; ++f) g_feat[f] = true;
     for (const FeatSig& fs : kFeatSigs)
-        if (!CheckBytes(fs.s.va, SigHex(fs.s))) {
+        if (!fs.s.va) {
+            if (g_feat[fs.f]) Log("%s: not mapped on this game build, disabled", kFeatName[fs.f]);
+            g_feat[fs.f] = false;
+        } else if (!CheckBytes(fs.s.va, SigHex(fs.s))) {
             Log("Signature mismatch at %08lX (%s): %s disabled", fs.s.va, fs.s.what, kFeatName[fs.f]);
             g_feat[fs.f] = false;
         }
@@ -926,8 +1152,8 @@ void LogState(const char* head) {
     for (int i = 0; i < A_Count && n < (int)sizeof(line); ++i)
         n += snprintf(line + n, sizeof(line) - n, " %s key 0x%X", kActKey[i], g_cfg.keyAct[i]);
     Log("%s", line);
-    Log("  Modifier=0x%X AddPointsAmount=%d RefillHealth=%d Diagnostics.Pose=%d", g_cfg.modifier, g_cfg.addPoints,
-        g_cfg.refillHealth, g_cfg.diagPose);
+    Log("  Modifier=0x%X AddPointsAmount=%d UnlockAll=%d CompleteChallenges=%d RefillHealth=%d Diagnostics.Pose=%d",
+        g_cfg.modifier, g_cfg.addPoints, g_cfg.unlockAll, g_cfg.completeChallenges, g_cfg.refillHealth, g_cfg.diagPose);
 }
 
 }  // namespace
@@ -959,7 +1185,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
 
 // Re-reads this mod's INI and applies every setting that can change while the game runs.
 // Called by Conviction.Sync on the game thread, outside a running co-op match. Returns 1.
-// Keys, amounts, RefillHealth and Beep apply at once. [Cheats] God / Invisible only set the state the
+// Keys, amounts, UnlockAll, CompleteChallenges, RefillHealth and Beep apply at once. [Cheats] God / Invisible only set the state the
 // cheats start in (next game start). The other [Cheats] switches apply when their value changed, so a
 // reload doesn't undo what the keys switched. They are marked local in the INI, so a co-op host's values
 // never reach this PC through Conviction.Sync.
