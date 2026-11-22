@@ -734,6 +734,7 @@ void AddPoints(BYTE* pc) {
 DWORD g_profLast = 0;        // GetTickCount of the last pass (one every 2 s)
 DWORD g_profWarned = 0;      // vtable of a profile / inventory that was not the expected one (logged once)
 BYTE* g_paidProf = nullptr;  // challenges paid for on this profile in this run
+int g_paidEarned = 0;        // its total earned (+0x60) after the last pass
 BYTE* g_paid[512];
 int g_nPaid = 0;
 
@@ -777,7 +778,10 @@ bool Paid(BYTE* c) {
 }
 
 void CompleteChallenges(BYTE* prof) {
-    if (prof != g_paidProf) {
+    // A new profile, or its points changed since the last pass (the save was loaded into it, which
+    // also brings back the saved progress, or points were earned): what was paid before no longer
+    // counts.
+    if (prof != g_paidProf || I32(prof, PROF_Earned) != g_paidEarned) {
         g_paidProf = prof;
         g_nPaid = 0;
     }
@@ -818,8 +822,8 @@ void CompleteChallenges(BYTE* prof) {
         I32(c, CH_Progress) = top;
         reinterpret_cast<VoidFn>(vt[SLOT_ChRecompute / 4])(c, nullptr);
         ++done;
-        // Paid once per challenge object in a run, so a challenge the game resets is completed again
-        // without paying twice.
+        // Paid once per challenge object while the profile's points don't change otherwise, so a
+        // challenge the game resets is completed again without paying twice.
         bool again = Paid(c);
         int pts = I32(prof, PROF_Points);
         if (again || pts < 0 || pts > 99999999 - pay) pay = 0;
@@ -833,6 +837,7 @@ void CompleteChallenges(BYTE* prof) {
         Log("Challenge %u (%s) completed: progress %d -> %d, level %d -> %d, +%d P.E.C. points%s", c[CH_Id],
             cls ? cls : "?", prog, top, level, (int)c[CH_Level], pay, again ? " (paid before in this run)" : "");
     }
+    g_paidEarned = I32(prof, PROF_Earned);
     if (done)
         Log("Complete challenges: %d challenge(s) completed, +%d P.E.C. points (now %d)", done, points,
             I32(prof, PROF_Points));

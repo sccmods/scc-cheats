@@ -8,8 +8,8 @@ Co-op: both players need it (it is part of the CO-OP CODE).
 
 Two switches under OPTIONS (Ubisoft Connect version only, off by default):
 
-- **UNLOCK ALL**: every uniform (and its variants and accessories), weapon, gadget and item in the P.E.C.
-  menus, plus the gadget and uniform upgrades. Weapon upgrades are left for you to buy.
+- **UNLOCK ALL**: every uniform with its options, weapon, gadget and item in the P.E.C. menus, plus the
+  gadget and uniform upgrades. Weapon upgrades are left for you to buy.
 - **COMPLETE ALL CHALLENGES**: every P.E.C. challenge is done, and you get the points each one gives,
   as if you had done them.
 
