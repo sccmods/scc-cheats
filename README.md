@@ -2,7 +2,7 @@
 
 God mode, invisibility, ammo, gadget and P.E.C. cheats.
 
-Co-op: both players need it (it is part of the CO-OP CODE).
+Solo only: disabled during a networked session and excluded from the co-op code.
 
 ## Unlock all, complete all challenges
 
